@@ -1,0 +1,225 @@
+{
+    "train_transforms": 
+    [
+	// //Head
+	// {
+	//     "name": "DeformLabel",
+    //         "attributes":
+    //         {
+	// 	"p": 0.95,
+	// 	"displacement": [0.5,1,2], 
+	// 	"grid_space": [5,6,8,12,20,40,60],
+	// 	"mode": "push",
+	// 	"locked_borders": 0,
+	// 	"background_value": 0, 
+	// 	"labels_to_target" : ["background", "Skull", "Head", "Dura"], 
+	// 	"random_field_mask": [null, null, "perlin_unidirectional"],
+	// 	"perlin_unidirectional_threshold": [0.1, 0.2, 0.25],
+	// 	"keep_dilation" : 0,
+	// 	"nickname": "Dpush_BGHead"
+    //         }
+	// },
+	
+	// Ventricules // TODO make mode be a random list choice to avoid the oneof here
+	{
+        "name": "OneOf",
+        "attributes":    {	"p": 0.95    },
+        "transforms" : 
+        [
+		{
+            "name": "DeformLabel",
+		    "prob": 2,
+            "attributes":
+            {
+                "p": 1,
+                "random_field_mask": [null,"unidirectional", "perlin_unidirectional"],
+                "displacement": [1],
+                "grid_space": [10, 20, 40],
+                "mode": "push", 
+                "labels_to_target" : ["Ventricles"],
+				"labels_to_keep": ["background"],
+                "keep_dilation": 0,
+                "locked_borders": 2,
+                "background_value": -1,
+                "nb_deforms" : [1],
+                "perlin_unidirectional_threshold": [0.1, 0.25, 0.5],
+                "nickname": "Dpush_Vent"
+            }
+		},
+		{
+            "name": "DeformLabel",
+		    "prob": 1,
+		    "attributes":
+            {
+                "p": 1,
+                "random_field_mask": [null,"unidirectional", "perlin_unidirectional"],
+                "displacement": [1],
+                "grid_space": [5, 10, 20, 40],
+                "mode": "pull", 
+                "labels_to_target" : ["Ventricles"],
+				"labels_to_keep": ["background"],
+                "keep_dilation": 0,
+                "locked_borders": 2,
+                "background_value": -1,
+                "nb_deforms" : [1],
+                "perlin_unidirectional_threshold": [0.1, 0.25, 0.5],
+                "nickname": "Dpush_Vent"
+            }
+		},
+		{
+            "name": "DeformLabel",
+		    "prob": 1,
+		    "attributes":
+            {
+				"p": 1,
+				"random_field_mask": [null,"unidirectional", "perlin_unidirectional"],
+				"displacement": [2, 5],
+				"grid_space": [5, 10, 20, 40],
+				"mode": "pull", 
+				"labels_to_target" : ["Ventricles"],
+				"labels_to_keep": ["background"],
+				"keep_dilation": 0,
+				"locked_borders": 2,
+				"background_value": -1,
+				"nb_deforms" : [1],
+				"perlin_unidirectional_threshold": [0.25, 0.5],
+				"nickname": "Dpush_Vent"
+            }
+		}
+            ]
+	},
+
+    //Deform CSF
+    // CEREBELLUM DEFORMATION
+	{
+		"name": "DeformCSFTransform",
+		"attributes":
+		{
+			"p": 0.9,
+			"mode": "pull",
+			"background_value": "background",
+			"retry_while_deform_same": 2, 
+			"labels_to_target": ["Cereb", "WMCereb", "CSF"],
+			"perlin_unidirectional_threshold": [0.2, 0.4],
+			"displacement": [1, 2, 5],
+			"grid_space": [10, 20, 30],
+			"nickname": "DCSF_Cereb"
+		}
+	},
+
+    // CORTEX DEFORMATION
+    {
+        "name": "DeformCSFTransform",
+        "attributes":
+        {
+            "p": 0.9,
+            "mode": "pull",
+			"background_value": "background",
+            "retry_while_deform_same": 5, 
+			"labels_to_target": ["GM", "CSF"],
+            "perlin_unidirectional_threshold": [0.25, 0.5],
+			"displacement": [1, 2, 5],
+			"grid_space": [20, 30],
+            "nickname": "DCSF_gm"
+        }
+    },
+	
+
+	{
+        "name": "OneOf",
+        "attributes":    {	"p": 1    },
+        "transforms" :
+        [
+            { // Tumor in WM and EDEMA in WM GM and Cereb
+            "name": "TumorTransform",
+            "prob": 8,
+            "attributes":
+            {
+                "p": 1,
+                "labels_to_target": ["WM"], //, "WMCereb"],
+                "labels_to_keep": ["background", "Dura", "Skull", "Head"],
+                "lesion_labels": ["Lesion_Tumor", "Tumor_Edema"],
+                "tumor_size": [30, 400, 70],//[30, 50, 30], //
+                "edema_ratio": [1.5, 3],
+                "core_ratio": [1.5, 2],
+                "edema_proba": 0.9,
+                "deformed_core": true,
+                "ring_around_core_proba": 0.8,
+                "necrosis_proba": 0.90,
+                "labels_for_edema": ["WM", "GM", "Cereb"],
+                "deformation_iteration_limit" : 5,
+                "p_edema_discretize_over_labels": 0.3
+            }
+            },
+            { // Tumor in WM and EDEMA in WM
+            "name": "TumorTransform",
+            "prob": 2,
+            "attributes":
+            {
+                "labels_to_target": ["WM", "WMCereb"],
+                "labels_to_keep": ["background", "Dura", "Skull", "Head"],
+                "lesion_labels": ["Lesion_Tumor", "Tumor_Edema"],
+                "tumor_size": [30, 400, 100],
+                "edema_ratio": [1.5, 3],
+                "edema_proba": 0.9,
+                "deformed_core": true,
+                "ring_around_core_proba": 0.8,
+                "necrosis_proba": 0.90,
+                "labels_for_edema": ["WM"],
+                "deformation_iteration_limit" : 5,
+                "p_edema_discretize_over_labels": 0.3
+
+            }
+            },
+            { // Tumor in WM, Striatum and Thalamus and EDEMA in WM
+            "name": "TumorTransform",
+            "prob": 1,
+            "attributes":
+            {
+                "p": 1,
+                "labels_to_target": ["WM", "WMCereb", "Striatum", "Thal", "MTL"],
+                "labels_to_keep": ["background", "Dura", "Skull", "Head"],
+                "lesion_labels": ["Lesion_Tumor", "Tumor_Edema"],
+                "tumor_size": [10, 80, 30],
+                "edema_ratio": [1.5, 3],
+                "edema_proba": 0.9,
+                "deformed_core": true,
+                "ring_around_core_proba": 0.8,
+                "necrosis_proba": 0.90,
+                "labels_for_edema": ["WM", "Striatum", "Thal", "MTL"],
+                "deformation_iteration_limit" : 5,
+                "p_edema_discretize_over_labels": 0.3
+
+            }
+            },
+            { // Tumor in WM, Striatum and Thalamus and EDEMA in WM
+            "name": "TumorTransform",
+            "prob": 1,
+            "attributes":
+            {
+                "p": 1,
+                "labels_to_target": ["Striatum", "Thal", "MTL"],
+                "labels_to_keep": ["background", "Dura", "Skull", "Head"],
+                "lesion_labels": ["Lesion_Tumor", "Tumor_Edema"],
+                "tumor_size": [10, 80, 30],
+                "edema_ratio": [1.5, 3],
+                "edema_proba": 0.9,
+                "deformed_core": true,
+                "ring_around_core_proba": 0.8,
+                "necrosis_proba": 0.90,
+                "labels_for_edema": ["WM", "Striatum", "Thal", "MTL"],
+                "deformation_iteration_limit" : 5,
+                "p_edema_discretize_over_labels": 0.3
+
+            }
+            }
+        ]
+        }
+    ],
+    "val_transforms": []
+}
+
+
+
+
+

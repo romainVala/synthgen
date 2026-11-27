@@ -1,0 +1,26 @@
+{
+    "train_transforms":
+    [
+        {
+            "name": "GraphContrastLabelsToImage",
+            "attributes":
+            {
+                "label_key": "label",
+                "image_key": "synth_mri",
+                "default_mean": [0, 1],
+                "default_std" : [0.001, 0.01],
+                // Rose : delta = k * rose_sigma, k ~ U(rose_k), plafonné par le graphe d'adjacence
+                "contrast_mode": "rose",
+                "rose_k": [1.0, 2.5],
+                "rose_sigma": 0.1,
+                "min_contact": 1,
+                // QC : CNR par paire adjacente anomalie, mesuré sur l'image finale
+                "qc": true,
+                "qc_band": 3,
+                "qc_min_cnr": null,
+                "qc_max_retry": 0
+            }
+        }
+    ],
+    "val_transforms": []
+}

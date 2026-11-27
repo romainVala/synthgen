@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+external/
+labelAllen_v1/
+tests_out/
+*.nii
+*.nii.gz
+coverage_html/
+*~
+*.swp

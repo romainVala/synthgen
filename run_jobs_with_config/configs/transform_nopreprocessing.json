@@ -1,0 +1,19 @@
+{
+    "train_transforms": 
+    [
+	{
+	    "name" : "RandomMorphologyTransform",
+	    "attributes":
+	    {
+		"p": 0,
+		"label_within" : [ "WM"],		
+		"label_to_erode" : ["RU"],
+		"nb_iter_min" : 2,
+		"nb_iter_max" : 8,
+		"transform_suffix" : "_eRU"
+	    }
+	},
+	
+    ],
+    "val_transforms": []
+}

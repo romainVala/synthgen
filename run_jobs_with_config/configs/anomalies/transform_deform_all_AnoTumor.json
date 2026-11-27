@@ -1,0 +1,226 @@
+{
+    "train_transforms": 
+    [
+	// CSF DEFORMATION
+	{
+            "name": "OneOf",
+            "attributes":    {	"p": 0.8    }, // to be 0.9 next
+            "transforms" :
+            [
+		{
+		    "name": "DeformCSFTransform",
+		    "prob": 0.5,
+		    "attributes":
+		    {
+			"p": 1,
+			"mode": "pull",
+			"background_value": "R_CSF",
+			"retry_while_deform_same": 5,
+			"labels_to_target": ["R_GM", "R_CSF", "L_GM", "L_CSF"],
+			"labels_to_keep": ["background", "Skull", "Head"], // , "Dura" "R_Cereb",  "L_Cereb" "L_GM", "R_GM" should not be inclu because keep is just a replace which make incoherent csf insert into WM for instance ... same for Dura this create dura inside GM ...
+			"perlin_unidirectional_threshold": [0.1, 0.25, 0.4], //above 0.5 more and more identical
+			"displacement": [1, 2, 4],
+			"grid_space": [10, 20, 30],
+			"nickname": "DRLCSF_gmPS"
+		    }
+		},
+		{
+		    "name": "DeformCSFTransform",
+		    "prob": 0.5,
+		    "attributes":
+		    {
+			"p": 1,
+			"mode": "pull",
+			"background_value": [ "R_CSF"],
+			"retry_while_deform_same": 5, 
+			"labels_to_target": ["R_Cereb", "L_Cereb"], //, , "R_CSF", "L_CSF" "WMCereb"
+			"labels_to_keep": ["background", "Skull", "Head" ],
+			"perlin_unidirectional_threshold": [0.1, 0.25, 0.4, 0.5],
+			"displacement": [1, 2, 4],
+			"grid_space": [10, 20, 30],
+			"nickname": "DRLCSF_Cereb"
+		    }
+		},
+
+	    ]
+	},
+	// CEREBELLUM DEFORMATION  sinc global target_point deform, + perlin to get variation, we get almost the same as for GM
+	
+	//Head or Ventricle defomr
+	{
+            "name": "OneOf",
+            "attributes":    {	"p": 0.9    },
+            "transforms" : 
+            [
+		
+		{//Head
+		    "name": "DeformLabel",
+		    "prob": 2,
+		    "attributes":
+		    {
+			"p": 1,
+			"displacement": [0.5,1,2], 
+			"grid_space": [5,6,8,12,20,30],
+			"mode": "push",
+			"locked_borders": 0,
+			"background_value": "background", 
+			"labels_to_target" : ["background", "Skull", "Head"], //, "Dura"
+			"labels_to_keep": ["WM"],
+			"random_field_mask": ["unidirectional", "perlin_unidirectional", null],
+			//"perlin_unidirectional_threshold": [0.1, 0.25],
+			"keep_dilation" : 0,
+			"nickname": "Dpush_BGHead"
+		    }
+		},
+
+		{//Ventricles
+		    "name": "DeformLabel",
+		    "prob": 2,
+		    "attributes":
+		    {
+			"p": 1,
+			"random_field_mask": ["unidirectional"], //, "perlin_unidirectional"
+			"displacement": [1],
+			"grid_space": [5, 10, 20, 30],
+			"mode": "push", 
+			"labels_to_target" : ["Ventricle1", "Ventricle2","Ventricle3", "Ventricle4","Ventricle5" ],
+			"labels_to_keep": ["background", "Head"], //, "Skull"
+			"keep_dilation": 0,
+			"locked_borders": 2,
+			"background_value": -1,
+			"nb_deforms" : [1],
+			//"perlin_unidirectional_threshold": [0.1, 0.25, 0.5],
+			"nickname": "Dpush_Vent"
+		    }
+		},
+		{
+		    "name": "DeformLabel",
+		    "prob": 1,
+		    "attributes":
+		    {
+			"p": 1,
+			"random_field_mask": ["unidirectional"], // , "perlin_unidirectional"
+			"displacement": [1],
+			"grid_space": [5, 10, 20, 30],
+			"mode": "pull", 
+			"labels_to_target" : ["Ventricle1", "Ventricle2","Ventricle3", "Ventricle4","Ventricle5" ],
+			"labels_to_keep": ["background", "Head"], //, "Skull"
+			"keep_dilation": 0,
+			"locked_borders": 2,
+			"background_value": -1,
+			"nb_deforms" : [1],
+			//"perlin_unidirectional_threshold": [0.1, 0.25, 0.5],
+			"nickname": "Dpull_Vent"
+		    }
+		},
+            ]
+	},
+
+	
+	// TUMOR IN WM
+	{
+            "name": "OneOf",
+            "attributes":    {	"p": 1    },
+            "transforms" :
+            [
+		{ // Tumor in WM and EDEMA in WM GM and Cereb
+		    "name": "TumorTransform",
+		    "prob": 2,
+		    "attributes":
+		    {
+			"p": 1,
+			"labels_to_target": ["WM", "WMCereb"],
+			"labels_to_keep": ["background", "Skull", "Head"], //, "Dura"
+			"lesion_labels": ["Lesion_Tumor"],
+			"tumor_size": [30, 400, 70],// min max third number, one shape dim of core should be >70 
+			"edema_ratio": [1.5, 3],
+			"core_ratio": [1.5, 2],
+			"edema_proba": 0.7,
+			"deformed_core": true,
+			"ring_around_core_proba": 0.5,
+			"necrosis_proba": 0.90,
+			"labels_for_edema": {"WM": "Tumor_Edema_WM", "R_GM":"Tumor_Edema_GM", "L_GM":"Tumor_Edema_GM", "R_Cereb":"Tumor_Edema_Cereb",  "L_Cereb":"Tumor_Edema_Cereb"}, //mapping edema labels
+
+			"deformation_iteration_limit" : 5,
+			"p_edema_discretize_over_labels": 0.3,
+			"nickname" : "TuWM1"
+		    }
+		},
+		{ // Tumor in WM and EDEMA in WM
+		    "name": "TumorTransform",
+		    "prob": 4,
+		    "attributes":
+		    {
+			"p": 1,
+			"labels_to_target": ["WM"], //, "WMCereb"
+			"labels_to_keep": ["background", "Skull", "Head"],//, "Dura"
+			"lesion_labels": ["Lesion_Tumor"],
+			"tumor_size": [30, 400, 50],
+			"edema_ratio": [1.5, 2.5], //was 3 ..
+			"edema_proba": 0.9,
+			"deformed_core": true,
+			"ring_around_core_proba": 0.5,
+			"necrosis_proba": 0.8,
+			"labels_for_edema": {"WM": "Tumor_Edema_WM"}, //mapping edema labels
+			"deformation_iteration_limit" : 5,
+			"p_edema_discretize_over_labels": 0.3,
+			"nickname" : "TuWM2"
+			
+		    }
+		},
+		{ // Tumor in  Thalamus 
+		    "name": "TumorTransform",
+		    "prob": 1,
+		    "attributes":
+		    {
+			"p": 1,
+			"labels_to_target": [ "Thal"], // , "MTL"
+			"labels_to_keep": ["background", "Skull", "Head"],//, "Dura"
+			"lesion_labels": ["Lesion_Tumor"],
+			"tumor_size": [10, 80, 20],
+			"edema_ratio": [1.5, 3],
+			"edema_proba": 0.8,
+			"deformed_core": true,
+			"ring_around_core_proba": 0.5,
+			"necrosis_proba": 0.8,
+			"labels_for_edema": {"Thal": "Tumor_Edema_Thal"}, //mapping edema labels
+			"deformation_iteration_limit" : 5,
+			"p_edema_discretize_over_labels": 0.3,
+			"nickname" : "TuTha"
+			
+		    }
+		},
+		{ // Tumor Striatum
+		    "name": "TumorTransform",
+		    "prob": 1,
+		    "attributes":
+		    {
+			"p": 1,
+			"labels_to_target": ["Striatum"],// , "MTL"
+			"labels_to_keep": ["background", "Skull", "Head"],
+			"lesion_labels": ["Lesion_Tumor"],
+			"tumor_size": [10, 80, 20],
+			"edema_ratio": [1.5, 3],
+			"edema_proba": 0.8,
+			"deformed_core": true,
+			"ring_around_core_proba": 0.5,
+			"necrosis_proba": 0.8,
+			"labels_for_edema": {"Striatum": "Tumor_Edema_Stria"}, //mapping edema labels
+			"deformation_iteration_limit" : 5,
+			"p_edema_discretize_over_labels": 0.3,
+			"nickname" : "TuStri"
+			
+		    }
+		}
+
+	    ]
+	},
+	//TUMOR in Stri Thal to much constrain for image contrast in multiple tumor location
+    ],
+    "val_transforms": []
+}
+
+
+
+
+

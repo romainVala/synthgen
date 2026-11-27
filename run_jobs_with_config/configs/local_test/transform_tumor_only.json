@@ -1,0 +1,30 @@
+{
+    "train_transforms":
+    [
+        {
+            "name": "TumorTransform",
+            "attributes":
+            {
+                "p": 1,
+                "labels_to_target": ["WM", "WMCereb"],
+                "labels_to_keep": ["background", "Skull", "Head"],
+                "lesion_labels": ["Lesion_Tumor"],
+                "tumor_size": [8, 60, 18],
+                "edema_ratio": [1.5, 3],
+                "core_ratio": [1.5, 2],
+                "edema_proba": 1,
+                "deformed_core": true,
+                "ring_around_core_proba": 0.5,
+                "necrosis_proba": 0.9,
+                "labels_for_edema": {"WM": "Tumor_Edema_WM", "R_GM":"Tumor_Edema_GM", "L_GM":"Tumor_Edema_GM", "R_Cereb":"Tumor_Edema_Cereb",  "L_Cereb":"Tumor_Edema_Cereb"},
+                "p_edema_eat_host": 0.25,
+                "edema_eat_from": "Tumor_Edema_GM",
+                "edema_eat_to": "Tumor_Edema_WM",
+                "deformation_iteration_limit" : 5,
+                "p_edema_discretize_over_labels": 0.3,
+                "nickname" : "TuWM1"
+            }
+        }
+    ],
+    "val_transforms": []
+}

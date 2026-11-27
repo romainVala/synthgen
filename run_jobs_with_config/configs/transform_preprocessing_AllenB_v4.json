@@ -1,0 +1,129 @@
+{
+    "train_transforms": 
+    [
+	{//CSF dill
+	    "name": "OneOf",
+	    "attributes":    {	"p": 0.75    }, // 0.75
+	    "transforms" :
+	    [
+		{
+		    "name": "RandomMorphologyTransform",
+		    "prob": 1,
+		    "attributes":
+		    {
+			"p": 1,
+			"label_within" : ["GM","WM","cerGM"],
+			"label_to_dilate" : ["CSF"],
+			"nb_iter_min" : 1,
+			"nb_iter_max" : 3,
+			"transform_suffix" : "_dCSF1"
+		    }
+		}
+	    ]
+	},
+	{//GM dill
+	    "name": "OneOf",
+	    "attributes":    {	"p": 1    },//1
+	    "transforms" :
+	    [
+		{
+		    "name" : "RandomMorphologyTransform",
+		    "prob": 1,
+		    "attributes":
+		    {
+			"p": 1,
+			"label_within" : ["GM"],
+			"label_within_delete" : "CSF",
+			"label_to_dilate" : ["WM"],
+			"nb_iter_min" : 6,
+			"nb_iter_max" : 12,
+			"transform_suffix" : "_dGMAsWM"
+		    }
+		}
+				
+	    ]
+	},
+	{//WM dill
+	    "name": "OneOf",
+	    "attributes":    {	"p": 0.75    },//0.75
+	    "transforms" :
+	    [
+		{
+		    "name" : "RandomMorphologyTransform",
+		    "prob": 0.25,
+		    "attributes":
+		    {
+			"p": 1,
+			"label_within" : ["dGM1", "dGM2", "dGM3", "dGM5","cerGM"],
+			"label_to_dilate" : ["WM"],
+			"nb_iter_min" : 1,
+			"nb_iter_max" : 5,
+			"transform_suffix" : "dWM_inDgm"
+		    }
+		},
+		{
+		    "name" : "RandomMorphologyTransform",
+		    "prob": 0.25,
+		    "attributes":
+		    {
+			"p": 1,
+			"label_within" : ["dGM1", "dGM2", "dGM3", "dGM5","cerGM", "GM", "Hippo", "Amyg"],
+			"label_to_dilate" : ["WM"],
+			"nb_iter_min" : 1,
+			"nb_iter_max" : 5,
+			"transform_suffix" : "_dWM_inGMDgm"
+		    }
+		},
+		{//opposite, dillate dGM
+		    "name" : "RandomMorphologyTransform",
+		    "prob": 0.5,
+		    "attributes":
+		    {
+			"p": 1,
+			"label_within" : ["WM"],
+			"label_to_dilate" : ["dGM1", "dGM2", "dGM3", "dGM5","cerGM", "GM", "Hippo", "Amyg"],
+			"nb_iter_min" : 1,
+			"nb_iter_max" : 5,
+			"transform_suffix" : "_dDgm_inWM"
+		    }
+		}
+
+	    ]
+	},
+	{//Ventricle  dill or erode
+	    "name": "OneOf",
+	    "attributes":    {	"p": 1    },//0.75
+	    "transforms" :
+	    [ 
+		{
+		    "name" : "RandomMorphologyTransform",
+		    "prob": 0.5,
+		    "attributes":
+		    {
+			"p": 1,
+			"label_within" : ["WM"],
+			"label_to_dilate" : ["ventricle"],
+			"nb_iter_min" : 1,
+			"nb_iter_max" : 5,
+			"transform_suffix" : "_dVent"
+		    }
+		},
+		{
+		    "name" : "RandomMorphologyTransform",
+		    "prob": 0.5,
+		    "attributes":
+		    {
+			"p": 1,
+			"label_within" : ["ventricle"],
+			"label_to_dilate" : ["WM"],
+			"nb_iter_min" : 1,
+			"nb_iter_max" : 10,
+			"transform_suffix" : "_dWMVent"
+		    }
+		}
+	    ]
+	}
+
+    ],
+    "val_transforms": []
+}
