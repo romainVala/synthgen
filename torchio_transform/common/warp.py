@@ -298,7 +298,7 @@ def surface_velocity(
         v = gaussian_blur(v, mm_to_vox(reg, grid.spacing))
         # the blur lowers the amplitude: rescale so that the mean displacement
         # on the surface is again the requested one
-        surf = sd.abs() <= max(grid.spacing)
+        surf = (sd.abs() <= max(grid.spacing)) & (prof > 0)  # surface nodes on the active side
         if surf.any():
             ratio = raw.norm(dim=1, keepdim=True)[surf].mean() / (v.norm(dim=1, keepdim=True)[surf].mean() + 1e-8)
             v = v * ratio
