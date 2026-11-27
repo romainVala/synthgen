@@ -2,7 +2,7 @@
 on a subject with skull (Skul_06 at 1 mm, CSF sub-labels: dura, ventricles).
 
 Writes into OUT (default test_data_synth/spatial/step1_primitives_skul06):
-  planche.png, one 4D NIfTI per deformation (original + 4 levels), params.txt.
+  planche_<group>.png, one 4D NIfTI per deformation (original + levels), params.txt.
 """
 import os
 import sys
@@ -23,7 +23,7 @@ from torchio_transform.common import (
 from torchio_transform.common.labels import mask_of, near_contact
 
 SUBJ = "test_data_synth/data/Skul_06_1mm_detail.nii.gz"
-OUT = sys.argv[1] if len(sys.argv) > 1 else "test_data_synth/spatial/step1_primitives_skul06"
+OUT = sys.argv[1] if len(sys.argv) > 1 else "test_data_synth/spatial/step1_primitives_skul06_v2"
 os.makedirs(OUT, exist_ok=True)
 
 BG, HEAD, SKULL, WM = [0], [4], [19], [2]
@@ -60,50 +60,63 @@ from torchio_transform.common.fields import closing
 m_brain = closing(g.to_coarse(mask_of(lab, BRAIN + VENT)) >= 0.5, 6.0, g.spacing).float()
 m_wm = g.to_coarse(mask_of(lab, WM))
 
-W_wm = fixed_region_weight(g, g.to_coarse(mask_of(lab, WM)), ramp_mm=ramp)
+W_sh = fixed_region_weight(g, g.to_coarse(mask_of(lab, BG + HEAD + SKULL)), ramp_mm=ramp)
 
-# (name, levels, level label, fixed parameters (shown in the titles), builder(level, generator) -> (velocity, weight), description)
-CASES = [
-    ("control_points", [1, 2, 3, 4], "écart-type", "grille 20 mm",
-     lambda a, gen: (control_point_velocity(g, 20, a, generator=gen), W_bg),
-     "points de contrôle : grille tous les 20 mm (grid_20), déplacement de chaque point ~ N(0, écart-type), "
-     "B-spline entre les points ; fixe : fond"),
-    ("anchored_push", [2, 4, 6, 8], "A", "R 15 mm",
-     lambda a, gen: (anchored_velocity(g, anchor, 15, a, push=True), W_out),
-     "push radial depuis le point d'ancrage (WM gauche) ; R = 15 mm (rayon où le déplacement est max), "
-     "A = déplacement max ; fixe : fond, peau, crâne, dure-mère à < 5 mm du crâne"),
-    ("anchored_pull", [2, 4, 6, 8], "A", "R 15 mm",
-     lambda a, gen: (anchored_velocity(g, anchor, 15, a, push=False), W_out),
-     "pull radial vers le point d'ancrage ; R = 15 mm ; même région fixe"),
-    ("surface_push_ventricles", [1, 2, 3, 4], "A", "bande 4 mm, modulation 0.5",
-     lambda a, gen: (surface_velocity(g, m_vent, a, band_mm=4, push=True, modulation=0.5, generator=gen), W_out),
-     "dilatation des ventricules le long de leur normale ; A = déplacement à la surface, bande = 4 mm "
-     "(décroissance gaussienne de part et d'autre de la surface), modulation = 0.5 (A x (1 + 0.5 GRF), "
-     "taille des variations 10 mm) ; même région fixe"),
-    ("surface_pull_ventricles", [1, 2, 3, 4], "A", "bande 4 mm, modulation 0.5",
-     lambda a, gen: (surface_velocity(g, m_vent, a, band_mm=4, push=False, modulation=0.5, generator=gen), W_out),
-     "contraction des ventricules ; A, bande 4 mm, modulation 0.5 ; même région fixe"),
-    ("surface_pull_head_band4", [2, 4, 6, 8], "A", "bande 4 mm, mod 0, fixe intracrânien",
-     lambda a, gen: (surface_velocity(g, m_head, a, band_mm=4, push=False, generator=gen), W_in),
-     "contour de la tête tiré vers l'intérieur ; A, bande 4 mm (version précédente : à 6-13 mm de profondeur, "
-     "là où est le crâne, le facteur gaussien vaut ~0.1, donc le crâne bouge peu) ; fixe : tout l'intracrânien"),
-    ("surface_pull_head_band12", [2, 4, 6, 8], "A", "bande 12 mm (intérieur), fixe intracrânien",
-     lambda a, gen: (surface_velocity(g, m_head, a, band_mm=12, push=False, side="inside", generator=gen), W_in),
-     "contour de la tête tiré vers l'intérieur ; A, bande 12 mm côté intérieur (couvre peau + crâne) ; "
-     "fixe : tout l'intracrânien (LCR, dure-mère, cerveau)"),
-    ("surface_pull_head_fixWM", [2, 4, 6, 8], "A", "bande 12 mm (intérieur), fixe WM seule",
-     lambda a, gen: (surface_velocity(g, m_head, a, band_mm=12, push=False, side="inside", generator=gen), W_wm),
-     "contour de la tête tiré vers l'intérieur ; A, bande 12 mm côté intérieur ; fixe : WM seulement "
-     "(peau, crâne, dure-mère, LCR et GM peuvent se comprimer)"),
-    ("surface_pull_brain", [1, 2, 3, 4], "A", "bande 5 mm, modulation 0.5",
-     lambda a, gen: (surface_velocity(g, m_brain, a, band_mm=5, push=False, modulation=0.5, generator=gen), W_out),
-     "enveloppe du cerveau (sillons et ventricules comblés, fermeture 6 mm) tirée vers l'intérieur "
-     "(espace LCR élargi, préfigure ExpandCSF) ; A, bande 5 mm, modulation 0.5 ; fixe : fond, peau, crâne, "
-     "dure-mère à < 5 mm du crâne (pas encore de recréation de LCR)"),
-    ("surface_push_wm", [0.5, 1, 1.5, 2], "A", "bande 3 mm, modulation 0",
-     lambda a, gen: (surface_velocity(g, m_wm, a, band_mm=3, push=True, generator=gen), W_notbrain),
-     "WM dilatée le long de sa normale (GM amincie) ; A, bande 3 mm ; fixe : hors cerveau"),
-]
+FIX_OUT = "fixe : fond, peau, crâne, dure-mère à < 5 mm du crâne"
+# groups -> rows: (name, levels, level label, fixed parameters shown in titles, builder(level, gen) -> (velocity, weight), description)
+GROUPS = {
+    "control_points": [
+        ("control_points_grid20", [1, 2, 3, 4], "écart-type", "grid_20 mm",
+         lambda a, gen: (control_point_velocity(g, 20, a, generator=gen), W_bg),
+         "déformation élastique aléatoire globale (équivalent torch de RandomElasticDeformation) : une grille de "
+         "points de contrôle tous les 20 mm (grid_20), chaque point déplacé au hasard ~ N(0, écart-type) dans les "
+         "3 directions, B-spline cubique entre les points ; fixe : fond"),
+    ],
+    "anchored_push": [
+        (f"anchored_push_R{R}", [2, 4, 8, 16], "A", f"R {R} mm",
+         (lambda R: lambda a, gen: (anchored_velocity(g, anchor, R, a, push=True), W_out))(R),
+         f"push radial depuis le point d'ancrage (WM gauche) ; R = {R} mm (rayon où le déplacement est maximal), "
+         f"A = déplacement maximal ; {FIX_OUT}")
+        for R in (10, 20, 40)
+    ],
+    "ventricles": [
+        (f"surface_push_ventricles_band{b}", [2, 4, 6, 8], "A", f"bande {b} mm, mod 0.5",
+         (lambda b: lambda a, gen: (surface_velocity(g, m_vent, a, band_mm=b, push=True, modulation=0.5,
+                                                     generator=gen), W_sh))(b),
+         f"dilatation des ventricules le long de leur normale ; A = déplacement à la surface, bande = {b} mm "
+         f"(décroissance gaussienne : les tissus voisins sont poussés de moins en moins avec la distance), "
+         f"modulation 0.5 (A x (1 + 0.5 GRF), variations de 10 mm) ; fixe : fond, peau, crâne seulement")
+        for b in (10, 20)
+    ] + [
+        ("surface_pull_ventricles_band4", [1, 2, 3, 4], "A", "bande 4 mm, mod 0.5",
+         lambda a, gen: (surface_velocity(g, m_vent, a, band_mm=4, push=False, modulation=0.5, generator=gen), W_out),
+         f"contraction des ventricules ; A, bande 4 mm, modulation 0.5 ; {FIX_OUT}"),
+    ],
+    "head": [
+        (f"surface_pull_head_band{b}_mod0.5", [2, 4, 6, 8], "A", f"bande {b} mm (int.), mod 0.5 (15 mm)",
+         (lambda b: lambda a, gen: (surface_velocity(g, m_head, a, band_mm=b, push=False, side="inside",
+                                                     modulation=0.5, modulation_size_mm=15, generator=gen), W_in))(b),
+         f"contour de la tête tiré vers l'intérieur (peau + crâne amincis) ; A, bande {b} mm côté intérieur, "
+         f"modulation spatiale 0.5 (A x (1 + 0.5 GRF), variations de 15 mm : l'amincissement n'est pas homogène) ; "
+         f"fixe : tout l'intracrânien")
+        for b in (6, 12)
+    ],
+    "brain": [
+        ("surface_pull_brain_band5", [1, 2, 3, 4], "A", "bande 5 mm, mod 0.5",
+         lambda a, gen: (surface_velocity(g, m_brain, a, band_mm=5, push=False, modulation=0.5, generator=gen), W_out),
+         "enveloppe du cerveau (sillons et ventricules comblés, fermeture 6 mm) tirée vers l'intérieur (espace LCR "
+         f"élargi) ; A, bande 5 mm, modulation 0.5 ; {FIX_OUT} (pas encore de recréation de LCR)"),
+    ],
+    "wm": [
+        (f"surface_{kind}_wm_band{b}", [0.5, 1, 2], "A", f"bande {b} mm, mod 0",
+         (lambda b, push: lambda a, gen: (surface_velocity(g, m_wm, a, band_mm=b, push=push, generator=gen),
+                                          W_notbrain))(b, kind == "push"),
+         ("WM dilatée le long de sa normale (GM amincie)" if kind == "push" else
+          "WM érodée le long de sa normale (GM, noyaux et cervelet grossissent)") +
+         f" ; A, bande {b} mm ; fixe : hors cerveau")
+        for kind in ("push", "pull") for b in (3, 6)
+    ],
+}
 
 # display palette
 pal = {0: "#1f3b70", 4: "#2ca02c", 19: "#f5f5dc", 2: "#ff7f0e", 5: "#17becf", 3: "#d62728", 6: "#9467bd"}
@@ -149,29 +162,37 @@ lines = [
     "101 R_CSF, 102 L_CSF, 103 R_Dura, 104 L_Dura, 105/106 vasculaire, 107-122 ventricules, 123-128 plexus choroïdes",
     "Sujet à 1 mm obtenu par sous-échantillonnage (1 voxel sur 4) du 0,25 mm.",
     "",
-    "Volumes 4D : <nom>.nii.gz, volume 0 = original, volumes 1-4 = niveaux ci-dessous",
+    "Une planche par famille (planche_<famille>.png). Volumes 4D : <nom>.nii.gz, volume 0 = original, volumes suivants = niveaux ci-dessous",
     "",
 ]
-fig, axes = plt.subplots(len(CASES), 5, figsize=(5 * 3.4, len(CASES) * 3.8))
-for r, (name, levels, unit, fixed_txt, build, desc) in enumerate(CASES):
-    vols = [lab]
-    lines.append(f"[{name}] {desc}")
-    show(axes[r, 0], lab, f"{name}\n{fixed_txt}\noriginal")
-    for c, a in enumerate(levels):
-        gen = torch.Generator().manual_seed(10 + r)  # same random draw across levels: only the intensity changes
-        v, w = build(a, gen)
-        d = finalize(v, g, w)
-        st = field_stats(d, g)
-        out = apply_to_labels(lab, d, g)
-        vols.append(out)
-        changed = 100 * float((out != lab).float().mean())
-        show(axes[r, c + 1], out, f"{fixed_txt}\n{unit} = {a} mm\nJmin {st['min_jacobian']:.2f}, max {st['max_displacement_mm']:.1f} mm")
-        lines.append(f"    niveau {c + 1}: {fixed_txt}, {unit} = {a} mm -> jacobien min {st['min_jacobian']:.3f}, "
-                     f"déplacement max {st['max_displacement_mm']:.2f} mm, voxels changés {changed:.2f} %")
-    nib.save(nib.Nifti1Image(torch.stack(vols, -1).numpy(), img.affine), os.path.join(OUT, f"{name}.nii.gz"))
-    lines.append("")
-plt.tight_layout()
-plt.savefig(os.path.join(OUT, "planche.png"), dpi=110)
+row_seed = 0
+for group, rows in GROUPS.items():
+    ncol = 1 + max(len(r[1]) for r in rows)
+    fig, axes = plt.subplots(len(rows), ncol, figsize=(ncol * 3.4, len(rows) * 3.9), squeeze=False)
+    lines.append(f"===== planche_{group}.png =====")
+    for r, (name, levels, unit, fixed_txt, build, desc) in enumerate(rows):
+        row_seed += 1
+        vols = [lab]
+        lines.append(f"[{name}] {desc}")
+        show(axes[r, 0], lab, f"{name}\n{fixed_txt}\noriginal")
+        for c, a in enumerate(levels):
+            gen = torch.Generator().manual_seed(10 + row_seed)  # same random draw across levels: only the intensity changes
+            v, w = build(a, gen)
+            d = finalize(v, g, w)
+            st = field_stats(d, g)
+            out = apply_to_labels(lab, d, g)
+            vols.append(out)
+            changed = 100 * float((out != lab).float().mean())
+            show(axes[r, c + 1], out, f"{fixed_txt}\n{unit} = {a} mm\nJmin {st['min_jacobian']:.2f}, max {st['max_displacement_mm']:.1f} mm")
+            lines.append(f"    niveau {c + 1}: {fixed_txt}, {unit} = {a} mm -> jacobien min {st['min_jacobian']:.3f}, "
+                         f"déplacement max {st['max_displacement_mm']:.2f} mm, voxels changés {changed:.2f} %")
+        for c in range(len(levels) + 1, ncol):
+            axes[r, c].axis("off")
+        nib.save(nib.Nifti1Image(torch.stack(vols, -1).numpy(), img.affine), os.path.join(OUT, f"{name}.nii.gz"))
+        lines.append("")
+    plt.tight_layout()
+    plt.savefig(os.path.join(OUT, f"planche_{group}.png"), dpi=100)
+    plt.close(fig)
 lines.append("Couleurs de la planche : fond bleu foncé, peau vert, crâne beige, dure-mère rose, LCR bleu clair, "
              "ventricules bleu, WM orange, GM cyan, cervelet rouge/violet, autres gris")
 import shutil
