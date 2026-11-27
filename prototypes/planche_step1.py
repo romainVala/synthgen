@@ -17,8 +17,8 @@ from torchio_transform.common import (
     finalize, fixed_region_weight, surface_velocity,
 )
 
-path = "tests_out/data_allen_1mm/SujAllen_1mm_label_full.nii.gz"
-out_png = sys.argv[1] if len(sys.argv) > 1 else "tests_out/bench/planche_step1.png"
+path = "test_data_synth/contrast_graph_2026-11-26/data_allen_1mm/SujAllen_1mm_label_full.nii.gz"
+out_png = sys.argv[1] if len(sys.argv) > 1 else "test_data_synth/spatial/bench_step1/planche_step1.png"
 img = nib.load(path)
 lab = torch.from_numpy(np.asarray(img.dataobj).astype(np.int16))
 dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")

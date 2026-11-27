@@ -294,7 +294,14 @@ def surface_velocity(
     v = sign * amp * prof * normals
     reg = max(band_mm / 2.0, 2.0) if regularize_mm is None else regularize_mm
     if reg > 0:
+        raw = v
         v = gaussian_blur(v, mm_to_vox(reg, grid.spacing))
+        # the blur lowers the amplitude: rescale so that the mean displacement
+        # on the surface is again the requested one
+        surf = sd.abs() <= max(grid.spacing)
+        if surf.any():
+            ratio = raw.norm(dim=1, keepdim=True)[surf].mean() / (v.norm(dim=1, keepdim=True)[surf].mean() + 1e-8)
+            v = v * ratio
     return v * grid.mm_to_full_vox(1.0)
 
 

@@ -203,3 +203,12 @@ def downsample_mask(mask: torch.Tensor, out_shape: Sequence[int]) -> torch.Tenso
     ``out_shape`` (adaptive average pooling), float in [0,1]."""
     m = as5d(mask).float()
     return F.adaptive_avg_pool3d(m, tuple(int(s) for s in out_shape))
+
+
+def closing(mask: torch.Tensor, radius_mm: float, spacing: Sequence[Number] = (1.0, 1.0, 1.0)) -> torch.Tensor:
+    """Morphological closing (dilation then erosion by ``radius_mm``) of a binary
+    mask, via distance maps. Gives the smooth envelope of a folded structure
+    (e.g. the brain without its sulci), (1,1,D,H,W) bool."""
+    m = as5d(mask).bool()
+    dil = distance_to(m, spacing) <= radius_mm
+    return ~(distance_to(~dil, spacing) <= radius_mm)
