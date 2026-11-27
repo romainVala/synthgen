@@ -9,3 +9,4 @@ tests_out/
 coverage_html/
 *~
 *.swp
+test_data_synth
