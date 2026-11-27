@@ -22,15 +22,34 @@ from torchio_transform.common import (
 )
 from torchio_transform.common.labels import mask_of, near_contact
 
-SUBJ = "test_data_synth/data/Skul_06_1mm_detail.nii.gz"
-OUT = sys.argv[1] if len(sys.argv) > 1 else "test_data_synth/spatial/step1_primitives_skul06_v2"
+import argparse
+import pandas as pd
+
+ap = argparse.ArgumentParser()
+ap.add_argument("out", nargs="?", default="test_data_synth/spatial/step1_primitives_skul06_v3")
+ap.add_argument("--subject", default="test_data_synth/data/labels_full_1mm/Skul_06_label_full_1mm.nii.gz")
+ap.add_argument("--labels-csv", default="labelAllen_v1/skull/RL_All_label_remap.csv",
+                help="label table (columns label, Name, tissueRegion_Name) used to build the label groups")
+args = ap.parse_args()
+SUBJ, OUT, CSV = args.subject, args.out, args.labels_csv
 os.makedirs(OUT, exist_ok=True)
 
-BG, HEAD, SKULL, WM = [0], [4], [19], [2]
-DURA = [103, 104]
-CSF = [1, 101, 102, 105, 106]
-VENT = list(range(107, 129))
-BRAIN = [2, 3] + list(range(5, 19))
+# label groups from the label table (names, not hard-coded values)
+tab = pd.read_csv(CSV)
+reg = dict(zip(tab["label"], tab["tissueRegion_Name"]))
+names = dict(zip(tab["label"], tab["Name"]))
+def ids(cond):
+    return sorted(int(k) for k in names if cond(int(k)))
+BG = [0]
+HEAD = ids(lambda k: reg[k] == "Head")
+SKULL = ids(lambda k: reg[k] == "Skull")
+DURA = ids(lambda k: names[k] in ("R_Dura", "L_Dura"))
+VENT = ids(lambda k: reg[k] == "CSF" and ("ventricle" in names[k] or "aqueduct" in names[k]))
+CSF = ids(lambda k: reg[k] == "CSF" and k not in DURA and k not in VENT)
+WM = ids(lambda k: reg[k] == "WM")
+GM = ids(lambda k: reg[k] == "GM")
+CEREB = ids(lambda k: reg[k] in ("Cereb", "Cereb_nu"))
+BRAIN = ids(lambda k: k != 0 and reg[k] not in ("Head", "Skull", "CSF", "Lesion", "background"))
 INTRACRANIAL = BRAIN + CSF + VENT + DURA
 
 img = nib.load(SUBJ)
@@ -118,20 +137,11 @@ GROUPS = {
     ],
 }
 
-# display palette
-pal = {0: "#1f3b70", 4: "#2ca02c", 19: "#f5f5dc", 2: "#ff7f0e", 5: "#17becf", 3: "#d62728", 6: "#9467bd"}
-for v in DURA:
-    pal[v] = "#e377c2"
-for v in CSF:
-    pal[v] = "#aec7e8"
-for v in VENT:
-    pal[v] = "#4b6cd6"
-disp_lut = np.full(256, 9, dtype=np.int16)
-colors = ["#1f3b70", "#2ca02c", "#f5f5dc", "#ff7f0e", "#17becf", "#d62728", "#9467bd", "#e377c2", "#aec7e8", "#8c8c8c", "#4b6cd6"]
-order = {"#1f3b70": 0, "#2ca02c": 1, "#f5f5dc": 2, "#ff7f0e": 3, "#17becf": 4, "#d62728": 5, "#9467bd": 6,
-         "#e377c2": 7, "#aec7e8": 8, "#4b6cd6": 10}
-for v, c in pal.items():
-    disp_lut[v] = order[c]
+# display palette (by label group)
+colors = ["#1f3b70", "#2ca02c", "#f5f5dc", "#ff7f0e", "#17becf", "#d62728", "#e377c2", "#aec7e8", "#8c8c8c", "#4b6cd6"]
+disp_lut = np.full(int(max(names)) + 1, 8, dtype=np.int16)  # 8 = grey (deep nuclei, others)
+for grp, col in [(BG, 0), (HEAD, 1), (SKULL, 2), (WM, 3), (GM, 4), (CEREB, 5), (DURA, 6), (CSF, 7), (VENT, 9)]:
+    disp_lut[grp] = col
 cmap = ListedColormap(colors)
 
 
@@ -150,17 +160,17 @@ def show(ax, vol, title):
 lines = [
     f"Test : primitives de déformation torch, 4 niveaux croissants par déformation",
     f"Date : {time.strftime('%Y-%m-%d %H:%M')}",
-    f"Sujet : {SUBJ} ({tuple(lab.shape)}, {spacing} mm ; LCR détaillé : dure-mère 103/104, ventricules 107-128)",
+    f"Sujet : {SUBJ} ({tuple(lab.shape)}, {spacing} mm)",
     f"Grille des champs : {g.field_spacing_mm} mm -> {g.shape} noeuds ; device {dev}",
     f"Intégration en champ de vitesse (scaling and squaring, 7 pas) ; rampe des régions fixes {ramp} mm",
     f"Coupe coronale affichée : index {y_cor} (axe 1) ; point d'ancrage (voxels) {tuple(round(a, 1) for a in anchor)}",
     "Interpolation des labels : nearest, une seule par volume",
     "",
-    "Labels du sujet (table complète dans Skul_06_1mm_detail_labels.csv) : labels tissueRegion de "
-    "Skul_06_r025s05_remap_tissueRegion_RL_All_label (0 fond, 2 WM, 4 Head, 5 GM, 6 Cereb, 7-18 noyaux, 19 Skull) ; "
-    "les voxels LCR (label 1) sont remplacés par 100 + le sous-label de Skul_06_region/r025s00_crop_CSF : "
-    "101 R_CSF, 102 L_CSF, 103 R_Dura, 104 L_Dura, 105/106 vasculaire, 107-122 ventricules, 123-128 plexus choroïdes",
-    "Sujet à 1 mm obtenu par sous-échantillonnage (1 voxel sur 4) du 0,25 mm.",
+    f"Labels : table {CSV} (colonne label) ; groupes construits par nom / tissueRegion_Name : "
+    f"tête {len(HEAD)} labels, crâne {len(SKULL)}, dure-mère {DURA}, ventricules {len(VENT)}, LCR {len(CSF)}, "
+    f"WM {len(WM)}, GM {len(GM)}, cervelet {len(CEREB)}, cerveau {len(BRAIN)}",
+    "Sujet : labels complets produits par generate.py --get_label_only (voir test_data_synth/data/labels_full_r025/params.txt), "
+    "rééchantillonnés à 1 mm.",
     "",
     "Une planche par famille (planche_<famille>.png). Volumes 4D : <nom>.nii.gz, volume 0 = original, volumes suivants = niveaux ci-dessous",
     "",
@@ -194,13 +204,12 @@ for group, rows in GROUPS.items():
     plt.savefig(os.path.join(OUT, f"planche_{group}.png"), dpi=100)
     plt.close(fig)
 lines.append("Couleurs de la planche : fond bleu foncé, peau vert, crâne beige, dure-mère rose, LCR bleu clair, "
-             "ventricules bleu, WM orange, GM cyan, cervelet rouge/violet, autres gris")
+             "ventricules bleu, WM orange, GM cyan, cervelet rouge, noyaux et autres gris")
 import shutil
 shutil.copy(os.path.abspath(__file__), os.path.join(OUT, os.path.basename(__file__)))
-shutil.copy(SUBJ.replace(".nii.gz", "_labels.csv"), OUT)
-lines.append(f"Script utilisé (copié ici) : {os.path.basename(__file__)} ; table des labels du sujet : "
-             f"{os.path.basename(SUBJ.replace('.nii.gz', '_labels.csv'))}")
-lines.append("Lancement : cd ~/synthgen && env -u PYTHONPATH PYTHONPATH=$PWD .venv/bin/python prototypes/planche_primitives.py [OUT]")
+shutil.copy(CSV, OUT)
+lines.append(f"Script utilisé (copié ici) : {os.path.basename(__file__)} ; table des labels : {os.path.basename(CSV)}")
+lines.append(f"Lancement : cd ~/synthgen && env -u PYTHONPATH PYTHONPATH=$PWD .venv/bin/python prototypes/planche_primitives.py {OUT} --subject {SUBJ} --labels-csv {CSV}")
 with open(os.path.join(OUT, "params.txt"), "w") as f:
     f.write("\n".join(lines) + "\n")
 print("\n".join(lines))
