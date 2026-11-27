@@ -28,6 +28,8 @@ import pandas as pd
 ap = argparse.ArgumentParser()
 ap.add_argument("out", nargs="?", default="test_data_synth/spatial/step1_primitives_skul06_v3")
 ap.add_argument("--subject", default="test_data_synth/data/labels_full_1mm/Skul_06_label_full_1mm.nii.gz")
+ap.add_argument("--groups", default=None, help="comma separated subset of planche families to run")
+ap.add_argument("--field-mm", type=float, default=2.0, help="node spacing of the deformation grid")
 ap.add_argument("--labels-csv", default="labelAllen_v1/skull/RL_All_label_remap.csv",
                 help="label table (columns label, Name, tissueRegion_Name) used to build the label groups")
 args = ap.parse_args()
@@ -56,7 +58,7 @@ img = nib.load(SUBJ)
 lab = torch.from_numpy(np.asarray(img.dataobj).astype(np.int16))
 spacing = tuple(float(s) for s in img.header.get_zooms()[:3])
 dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-g = WarpGrid(lab.shape, spacing, field_spacing_mm=2.0, device=dev)
+g = WarpGrid(lab.shape, spacing, field_spacing_mm=args.field_mm, device=dev)
 
 dura_skull = near_contact(lab, DURA, SKULL, 5.0, spacing)  # dura within 5 mm of the skull: fixed
 outer_fixed = mask_of(lab, BG + HEAD + SKULL) | dura_skull
@@ -135,7 +137,17 @@ GROUPS = {
          f" ; A, bande {b} mm ; fixe : hors cerveau")
         for kind in ("push", "pull") for b in (3, 6)
     ],
+    "wm_noreg": [
+        (f"surface_{kind}_wm_band{b}_noreg", [0.5, 1, 2], "A", f"bande {b} mm, sans lissage",
+         (lambda b, push: lambda a, gen: (surface_velocity(g, m_wm, a, band_mm=b, push=push, regularize_mm=0,
+                                                           generator=gen), W_notbrain))(b, kind == "push"),
+         ("WM dilatée" if kind == "push" else "WM érodée") +
+         f" le long de sa normale, SANS lissage du champ de vitesse (regularize_mm = 0) ; A, bande {b} mm ; fixe : hors cerveau")
+        for kind in ("push", "pull") for b in (3, 6)
+    ],
 }
+if args.groups:
+    GROUPS = {k: v for k, v in GROUPS.items() if k in args.groups.split(",")}
 
 # display palette (by label group)
 colors = ["#1f3b70", "#2ca02c", "#f5f5dc", "#ff7f0e", "#17becf", "#d62728", "#e377c2", "#aec7e8", "#8c8c8c", "#4b6cd6"]
