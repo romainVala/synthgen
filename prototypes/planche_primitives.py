@@ -74,6 +74,15 @@ W_bg = fixed_region_weight(g, g.to_coarse(mask_of(lab, BG)), ramp_mm=ramp)
 W_out = fixed_region_weight(g, g.to_coarse(outer_fixed), ramp_mm=ramp)
 W_in = fixed_region_weight(g, g.to_coarse(mask_of(lab, INTRACRANIAL)), ramp_mm=ramp)  # background is free: it fills
 W_notbrain = fixed_region_weight(g, g.to_coarse(~mask_of(lab, BRAIN)), ramp_mm=1.0)
+_cache = {}
+
+
+def W_fixgm():
+    """fixed: everything outside the brain + the GM within 1 mm of the CSF (minimum GM thickness)."""
+    if "fixgm" not in _cache:
+        gm_skin = near_contact(lab, GM, CSF + VENT + DURA, 1.0, spacing)
+        _cache["fixgm"] = fixed_region_weight(g, g.to_coarse(~mask_of(lab, BRAIN) | gm_skin), ramp_mm=0.5)
+    return _cache["fixgm"]
 m_vent = g.to_coarse(mask_of(lab, VENT))
 m_head = g.to_coarse(~mask_of(lab, BG))
 from torchio_transform.common.fields import closing
@@ -136,6 +145,15 @@ GROUPS = {
           "WM érodée le long de sa normale (GM, noyaux et cervelet grossissent)") +
          f" ; A, bande {b} mm ; fixe : hors cerveau")
         for kind in ("push", "pull") for b in (3, 6)
+    ],
+    "wm_fixgm": [
+        (f"surface_{kind}_wm_band{b}_fixGM1mm", levels, "A", f"bande {b} mm, fixe LCR + GM 1 mm",
+         (lambda b, push: lambda a, gen: (surface_velocity(g, m_wm, a, band_mm=b, push=push, generator=gen),
+                                          W_fixgm()))(b, kind == "push"),
+         ("WM dilatée (GM amincie)" if kind == "push" else "WM érodée (GM épaissie)") +
+         f" le long de sa normale ; A, bande {b} mm, champ lissé ; fixe : hors cerveau (LCR, ventricules, dure-mère...) "
+         "+ couche de GM à moins de 1 mm du LCR (épaisseur minimale de GM, interface GM/LCR immobile), rampe 0.5 mm")
+        for kind, bands, levels in (("push", (2, 3), [0.5, 1, 1.5]), ("pull", (1.5, 2), [0.5, 1, 1.5])) for b in bands
     ],
     "wm_noreg": [
         (f"surface_{kind}_wm_band{b}_noreg", [0.5, 1, 2], "A", f"bande {b} mm, sans lissage",
