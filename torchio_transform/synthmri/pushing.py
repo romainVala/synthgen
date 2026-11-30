@@ -10,7 +10,9 @@ mass effect on the healthy tissue, built on the torch primitives.
   edema), otherwise it is a plain CSF pocket (no anomaly label: CSF push only,
   the healthy volume gets the pocket too).
 
-Edema: geodesic growth from the core through the tissues of ``edema_speed``
+Edema: geodesic growth from the core through the tissues of ``edema_speed`` (WM by
+default; with probability ``edema_extra_proba`` also those of ``edema_extra_speed``,
+GM and cerebellar GM by default)
 (one connected component with the core, never jumping across the CSF); it
 takes the edema label of the tissue it crosses (WM -> edema_WM, GM -> edema_GM...).
 Necrosis: several components inside the core (threshold of a central bias + GRF).
@@ -36,8 +38,13 @@ from ..common.deferred import Layer
 from ..common.fields import gaussian_random_field, geodesic_distance, mm_to_vox
 from ..common.shapes import draw_shape, inner_distance, outer_distance
 from ..common.warp import anchored_velocity, finalize, fixed_region_weight
+from .ms import MS_GROUPS
 
-DEFAULT_EDEMA_SPEED = {"WM": 1.0, "Thal": 0.8, "deep_nuclei": 0.8, "MTL": 0.5, "GM": 0.35, "Cereb": 0.35}
+DEFAULT_EDEMA_SPEED = {"WM": 1.0}
+DEFAULT_EDEMA_EXTRA_SPEED = {"GM": 0.35, "Cereb": 0.35}
+#: the tumour (core / ring / necrosis) is not painted on the deep nuclei: an anomaly
+#: label covering a whole nucleus would look like a healthy one
+DEFAULT_PAINT_ON = {"minus": ["Brain", "Thal", "deep_nuclei"]}
 DEFAULT_EDEMA_LABELS = {"WM": "edema_WM", "GM": "edema_GM", "Cereb": "edema_Cereb", "Thal": "edema_Thal",
                         "deep_nuclei": "edema_Stria", "MTL": "edema_GM"}
 
@@ -110,6 +117,9 @@ class PushingAnomaly(AnomalyTransform):
     ring_proba / ring_mm : enhancing ring thickness.
     edema_proba / edema_mm : edema extent from the core, scaled by the tissue
         speed (``edema_speed``) and modulated by a GRF.
+    edema_extra_proba / edema_extra_speed : probability that the edema may also grow in
+        the extra tissues (GM, cerebellar GM) and their speeds.
+    paint_on : tissues the tumour may be painted on (default: brain minus the deep nuclei).
     edema_labels : host group -> edema label name.
     p_eat_gm : probability that the GM under the edema is "eaten": GM edema
         becomes WM edema and the healthy volume turns GM -> WM there.
@@ -126,9 +136,9 @@ class PushingAnomaly(AnomalyTransform):
 
     def _init(
         self,
-        target="WM",
+        target="WM_cerebral",
         radius_mm=(5.0, 20.0),
-        depth_groups=("WM", "Thal", "deep_nuclei"),
+        depth_groups=("WM_cerebral",),
         depth_factor: float = 1.5,
         n_foci=(1, 2),
         infiltrating_proba: float = 0.2,
@@ -151,11 +161,14 @@ class PushingAnomaly(AnomalyTransform):
         ring_label="Tumor_enhancing",
         ring_modulation: float = 0.3,
         anomaly_name: str = "tumor",
-        paint_on="Brain",
+        paint_on=None,
+        edema_extra_proba: float = 0.5,
+        edema_extra_speed: Optional[Dict[str, float]] = None,
         cyst_anomaly_proba: float = 1.0,
         **kwargs,
     ):
-        super().__init__(**kwargs)
+        groups = {**MS_GROUPS, **(kwargs.pop("groups", None) or {})}
+        super().__init__(groups=groups, **kwargs)
         self.target = target
         self.radius_mm = radius_mm
         self.depth_groups = list(depth_groups or [])
@@ -165,7 +178,10 @@ class PushingAnomaly(AnomalyTransform):
         self.shape_modes = shape_modes or {"deformed_ellipsoid": 0.5, "grf_blob": 0.5}
         self.shape_kwargs = shape_kwargs or {}
         self.necrosis_proba, self.necrosis_frac, self.necrosis_blob = necrosis_proba, necrosis_frac, necrosis_blob
-        self.paint_on, self.cyst_anomaly_proba = paint_on, cyst_anomaly_proba
+        self.paint_on = paint_on if paint_on is not None else DEFAULT_PAINT_ON
+        self.cyst_anomaly_proba = cyst_anomaly_proba
+        self.edema_extra_proba = edema_extra_proba
+        self.edema_extra_speed = DEFAULT_EDEMA_EXTRA_SPEED if edema_extra_speed is None else edema_extra_speed
         self.ring_proba, self.ring_mm = ring_proba, ring_mm
         self.edema_proba, self.edema_mm = edema_proba, edema_mm
         self.edema_speed = edema_speed or DEFAULT_EDEMA_SPEED
@@ -303,7 +319,10 @@ class PushingAnomaly(AnomalyTransform):
         if bernoulli(self.edema_proba, gen):
             ext = draw_range(self.edema_mm, gen) * (1.5 if infiltrating else 1.0)
             speed = torch.zeros(cshape, device=dev)
-            for g_name, sp_v in self.edema_speed.items():
+            extra = bernoulli(self.edema_extra_proba, gen)
+            params["edema_extra"] = extra
+            speeds = {**self.edema_speed, **(self.edema_extra_speed if extra else {})}
+            for g_name, sp_v in speeds.items():
                 speed[self.table.mask(healthy, g_name)] = sp_v
             # geodesic growth from the core through the edema tissues (connected)
             spd = speed.clone()
