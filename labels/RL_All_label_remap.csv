@@ -368,5 +368,3 @@ label,Name,label_RL,label_RL_Name,tissueSynth,tissueSynth_Name,tissueRegDil,tiss
 368,Stroke_core,189,Stroke_core,35,Lesion_Stroke_core,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Stroke,34,Lesion_Stroke
 369,Stroke_gliosis,190,Stroke_gliosis,36,Lesion_Stroke_gliosis,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Stroke,34,Lesion_Stroke
 370,Stroke_cavity,191,Stroke_cavity,37,Lesion_Stroke_cavity,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Stroke,34,Lesion_Stroke
-371,Tumor_cyst,192,Tumor_cyst,38,Lesion_Tumor_cyst,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Tumor,28,Lesion_Tumor
-372,Tumor_calcification,193,Tumor_calcification,39,Lesion_Tumor_calcification,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Tumor,28,Lesion_Tumor

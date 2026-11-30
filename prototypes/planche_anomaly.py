@@ -49,6 +49,8 @@ LESION_COLORS = {
     "edema_Thal": (0.4, 0.9, 0.3), "edema_Stria": (0.0, 0.45, 0.25),
     "Cyst_fluid": (0.1, 0.2, 0.8), "Cyst_wall": (1.0, 0.55, 0.0),
     "Tumor_cyst": (0.15, 0.25, 0.75), "Tumor_calcification": (1.0, 1.0, 1.0),
+    "Lesion_MS_WM": (0.95, 0.4, 0.1), "Lesion_MS_GM": (0.95, 0.4, 0.1), "Lesion_MS_Striatum": (0.95, 0.4, 0.1),
+    "Lesion_MS_Thal": (0.95, 0.4, 0.1), "Lesion_MS_MTL": (0.95, 0.4, 0.1),
     "Stroke_core": (1.0, 0.3, 0.7), "Stroke_gliosis": (1.0, 0.75, 0.85), "Stroke_cavity": (0.45, 0.1, 0.5),
 }
 OTHER_LESION = (1.0, 0.3, 0.7)

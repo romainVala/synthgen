@@ -302,7 +302,5 @@ original_order,Name,label,targetRegV4,NametargetRegV4,Stratified_Tissue,Stratifi
 ,Stroke_core,300,,,31,Lesion_Stroke,Lesion_Stroke,,,32,Lesion_Stroke,26,Stroke_core,9,Lesion,,Lesion,,,,,,,,
 ,Stroke_gliosis,301,,,31,Lesion_Stroke,Lesion_Stroke,,,32,Lesion_Stroke,27,Stroke_gliosis,9,Lesion,,Lesion,,,,,,,,
 ,Stroke_cavity,302,,,31,Lesion_Stroke,Lesion_Stroke,,,32,Lesion_Stroke,28,Stroke_cavity,9,Lesion,,Lesion,,,,,,,,
-,Tumor_cyst,303,,,21,Lesion_Tumor,Lesion_Tumor,,,24,Lesion_Tumor,29,Tumor_cyst,9,Lesion,,Lesion,,,,,,,,
-,Tumor_calcification,304,,,21,Lesion_Tumor,Lesion_Tumor,,,24,Lesion_Tumor,30,Tumor_calcification,9,Lesion,,Lesion,,,,,,,,
 ,not_there,400,,,29,Skull,Skull,,,30,Skull,24,Skull,7,Skull,,Skull,,,,,,,,
 ,not_there2,401,,,30,Head,Head,,,31,Head,25,Head,8,Head,,Head,,,,,,,,

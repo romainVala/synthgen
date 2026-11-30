@@ -57,6 +57,9 @@ PUSH_GROUPS = {
 
 _SMOOTH = {"deformed_ellipsoid": {"max_aspect": 1.3, "deform": 0.1, "irregularity": 0.03}}
 
+#: With a random contrast per label (synth_col = label), only the geometry matters:
+#: the cyst of ``cystic_nodule`` uses the core label (homogeneous region + enhancing
+#: nodule) and the calcifications use the necrosis label (punctate spots).
 #: clinical sub-types (see the doc "Tumeurs cérébrales : sous-types cliniques"); the
 #: point is variability, not the real frequencies: draw them uniformly (type="all")
 TYPE_PRESETS = {
@@ -271,8 +274,8 @@ class PushingAnomaly(AnomalyTransform):
         nodule_frac=(0.25, 0.45),
         calcification_proba: float = 0.0,
         calcification_frac=(0.02, 0.08),
-        cyst_label="Tumor_cyst",
-        calcification_label="Tumor_calcification",
+        cyst_label="Tumor_core",
+        calcification_label="Tumor_necrosis",
         **kwargs,
     ):
         groups = {**MS_GROUPS, **PUSH_GROUPS, **(kwargs.pop("groups", None) or {})}
