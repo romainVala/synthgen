@@ -1,5 +1,13 @@
-"""TumorLesion: tumour with core / enhancing ring / necrosis / edema, mass effect
-on the healthy tissue, built on the torch primitives.
+"""PushingAnomaly: space-occupying anomaly (core / ring / necrosis / edema) with a
+mass effect on the healthy tissue, built on the torch primitives.
+
+``type`` selects a preset of the settings (any argument given explicitly wins):
+
+* ``tumor`` : core, enhancing ring, necrosis, edema per host tissue, satellite
+  foci, infiltrating mode (previous TumorLesion);
+* ``cyst``  : smooth fluid pocket (``Cyst_fluid``, CSF-like intensity) pushing the
+  tissue, no necrosis and no edema; with probability ``ring_proba`` a thin cyst
+  wall (``Cyst_wall``), otherwise just a fluid pocket.
 
 Sequence (one interpolation of the healthy labels):
 1. centre drawn in the target tissue; radius drawn, then capped by the depth
@@ -28,10 +36,34 @@ DEFAULT_EDEMA_LABELS = {"WM": "edema_WM", "GM": "edema_GM", "Cereb": "edema_Cere
                         "deep_nuclei": "edema_Stria", "MTL": "edema_GM"}
 
 
-class TumorLesion(AnomalyTransform):
+TYPE_PRESETS = {
+    "tumor": {},
+    "cyst": {
+        "radius_mm": (5.0, 25.0),
+        "shape_modes": {"deformed_ellipsoid": 1.0},
+        "shape_kwargs": {"deformed_ellipsoid": {"max_aspect": 1.4, "deform": 0.12, "irregularity": 0.03}},
+        "n_foci": (1, 2),
+        "infiltrating_proba": 0.0,
+        "necrosis_proba": 0.0,
+        "ring_proba": 0.5,
+        "ring_mm": (0.7, 2.0),
+        "ring_modulation": 0.1,
+        "edema_proba": 0.0,
+        "p_eat_gm": 0.0,
+        "mass_effect_frac": (0.3, 0.9),
+        "core_label": "Cyst_fluid",
+        "ring_label": "Cyst_wall",
+        "necrosis_label": "Cyst_fluid",
+        "anomaly_name": "cyst",
+    },
+}
+
+
+class PushingAnomaly(AnomalyTransform):
     """
     Parameters (ranges [min, max] are drawn at each call)
     ----------
+    type : preset of the settings (``tumor`` or ``cyst``, see :data:`TYPE_PRESETS`).
     target : label group where the tumour centre is drawn (default ``WM``).
     radius_mm : core radius range.
     depth_groups / depth_factor : the radius is capped at ``depth_factor`` x
@@ -51,9 +83,17 @@ class TumorLesion(AnomalyTransform):
     p_eat_gm : probability that the GM under the edema is "eaten": GM edema
         becomes WM edema and the healthy volume turns GM -> WM there.
     mass_effect_frac / mass_effect_max_mm : push amplitude A = frac x radius, capped.
+    ring_modulation : relative GRF modulation of the ring thickness.
+    anomaly_name : name of the layer and of the ``anomaly_groups`` entry.
     """
 
-    def __init__(
+    def __init__(self, type: str = "tumor", **kwargs):
+        if type not in TYPE_PRESETS:
+            raise ValueError(f"PushingAnomaly: unknown type {type!r}, expected one of {list(TYPE_PRESETS)}")
+        self.type = type
+        self._init(**{**TYPE_PRESETS[type], **kwargs})
+
+    def _init(
         self,
         target="WM",
         radius_mm=(5.0, 20.0),
@@ -77,6 +117,8 @@ class TumorLesion(AnomalyTransform):
         core_label="Tumor_core",
         necrosis_label="Tumor_necrosis",
         ring_label="Tumor_enhancing",
+        ring_modulation: float = 0.3,
+        anomaly_name: str = "tumor",
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -98,6 +140,8 @@ class TumorLesion(AnomalyTransform):
         self.core_v = self.table.value(core_label)
         self.necro_v = self.table.value(necrosis_label)
         self.ring_v = self.table.value(ring_label)
+        self.ring_modulation = ring_modulation
+        self.anomaly_name = anomaly_name
 
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
         dev = self.device
@@ -167,8 +211,8 @@ class TumorLesion(AnomalyTransform):
 
         ring = bernoulli(self.ring_proba, gen)
         if ring:
-            th = draw_range(self.ring_mm, gen)
-            shell = core & (din <= th * (1 + 0.3 * grf(max(R / 3, 2))).clamp(min=0.3))
+            th = max(draw_range(self.ring_mm, gen), min(spacing))  # at least one voxel
+            shell = core & (din <= th * (1 + self.ring_modulation * grf(max(R / 3, 2))).clamp(min=0.3))
             lesion[shell] = self.ring_v
             params["ring_mm"] = round(th, 2)
         necro = bernoulli(self.necrosis_proba, gen)
@@ -220,5 +264,6 @@ class TumorLesion(AnomalyTransform):
                     edit = torch.where(gm_edema.cpu(), nearest_wm, torch.zeros_like(nearest_wm))
                     state.add_layer(Layer(values=edit.to(torch.int16), offset=tuple(lo), target="healthy",
                                           name="gm_eaten"))
-        state.add_layer(Layer(values=lesion.cpu(), offset=tuple(lo), name="tumor"))
-        groups.append({"type": "tumor", "labels": {int(k): v for k, v in labels_hosts.items()}})
+        state.add_layer(Layer(values=lesion.cpu(), offset=tuple(lo), name=self.anomaly_name))
+        params["type"] = self.type
+        groups.append({"type": self.anomaly_name, "labels": {int(k): v for k, v in labels_hosts.items()}})
