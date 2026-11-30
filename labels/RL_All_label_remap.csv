@@ -365,3 +365,6 @@ label,Name,label_RL,label_RL_Name,tissueSynth,tissueSynth_Name,tissueRegDil,tiss
 365,edema_Cereb,188,edema_Cereb,32,Tumor_Edema_Cereb,9,Lesion,9,Lesion,LesionCer,20,Lesion,,,,,,,,,Tumor_Edema_Cereb,31,Tumor_Edema_Cereb
 366,edema_Thal,188,edema_Thal,33,Tumor_Edema_Thal,9,Lesion,9,Lesion,LesionThal,20,Lesion,,,,,,,,,Tumor_Edema_Thal,32,Tumor_Edema_Thal
 367,edema_Stria,188,edema_Stria,34,Tumor_Edema_Stria,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Tumor_Edema_Stria,33,Tumor_Edema_Stria
+368,Stroke_core,189,Stroke_core,35,Lesion_Stroke_core,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Stroke,34,Lesion_Stroke
+369,Stroke_gliosis,190,Stroke_gliosis,36,Lesion_Stroke_gliosis,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Stroke,34,Lesion_Stroke
+370,Stroke_cavity,191,Stroke_cavity,37,Lesion_Stroke_cavity,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Stroke,34,Lesion_Stroke
