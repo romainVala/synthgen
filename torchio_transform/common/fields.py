@@ -212,3 +212,32 @@ def closing(mask: torch.Tensor, radius_mm: float, spacing: Sequence[Number] = (1
     m = as5d(mask).bool()
     dil = distance_to(m, spacing) <= radius_mm
     return ~(distance_to(~dil, spacing) <= radius_mm)
+
+
+def distance_to_capped(mask: torch.Tensor, spacing: Sequence[Number] = (1.0, 1.0, 1.0),
+                       max_mm: float = 10.0) -> torch.Tensor:
+    """Approximate distance (mm) to ``mask`` up to ``max_mm`` (inf beyond), (D,H,W) float.
+
+    Fast GPU alternative to :func:`distance_to` for short ranges: successive
+    dilations alternating 6- and 26-connectivity (octagonal metric, error of
+    a few %), one step per voxel. Isotropic voxels assumed (uses the mean spacing).
+    """
+    m = as5d(mask).float()
+    dev = default_device(None) if m.device.type == "cpu" else m.device
+    m = m.to(dev)
+    sp = float(sum(float(s) for s in spacing) / 3)
+    n = int(math.ceil(max_mm / sp))
+    dist = torch.full(m.shape, float("inf"), device=dev)
+    dist[m > 0] = 0.0
+    cur = m
+    k6 = torch.zeros(1, 1, 3, 3, 3, device=dev)
+    k6[0, 0, 1, 1, :] = k6[0, 0, 1, :, 1] = k6[0, 0, :, 1, 1] = 1
+    for i in range(1, n + 1):
+        if i % 2:
+            nxt = (F.conv3d(cur, k6, padding=1) > 0).float()
+        else:
+            nxt = F.max_pool3d(cur, 3, stride=1, padding=1)
+        new = (nxt > 0) & (cur == 0)
+        dist[new] = i * sp
+        cur = nxt
+    return dist[0, 0]

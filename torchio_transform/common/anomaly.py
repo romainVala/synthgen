@@ -1,0 +1,136 @@
+"""Base class of the anomaly transforms.
+
+Handles what is common to every anomaly transform (contract with the
+contrast part, see the plans):
+
+* label groups resolved by name through a :class:`LabelTable`;
+* the deferred spatial state (healthy base + composed deformation + lesion
+  layers), flushed once at the end of the transform;
+* the healthy volume ``__label_without_lesion`` in the deformed geometry;
+* ``anomaly_groups``: one entry per inserted lesion, with the declared host
+  tissue of each of its labels;
+* every random draw recorded in ``anomaly_params`` (for the history / CSV).
+"""
+from __future__ import annotations
+
+import random
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+import torch
+import torchio as tio
+
+from .deferred import DeferredState, Layer
+from .fields import default_device
+from .labels import LabelTable, near_contact
+from .warp import WarpGrid, field_stats, finalize, fixed_region_weight
+
+
+def draw_range(value, gen: torch.Generator, log: bool = False) -> float:
+    """A number, or a uniform (log-uniform if ``log``) draw in a [min, max] range."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    lo, hi = float(value[0]), float(value[1])
+    u = float(torch.rand(1, generator=gen))
+    if log and lo > 0:
+        return float(np.exp(np.log(lo) + u * (np.log(hi) - np.log(lo))))
+    return lo + u * (hi - lo)
+
+
+def draw_int(value, gen: torch.Generator) -> int:
+    if isinstance(value, int):
+        return value
+    return int(torch.randint(int(value[0]), int(value[1]) + 1, (1,), generator=gen))
+
+
+def bernoulli(p: float, gen: torch.Generator) -> bool:
+    return float(torch.rand(1, generator=gen)) < p
+
+
+class AnomalyTransform(tio.Transform):
+    """Common machinery; subclasses implement :meth:`generate`.
+
+    Parameters
+    ----------
+    labels_csv : label table (columns ``label``, ``Name``, ``tissueRegion_Name``).
+    groups / groups_file : extra label groups (see :class:`LabelTable`).
+    label_key : name of the label map in the subject.
+    field_spacing_mm : node spacing of the deformation grid.
+    flush_interpolation : ``nearest`` or ``onehot_linear``.
+    seed : optional seed (reproducible draws).
+    fixed : label groups that never move under the deformations of the transform.
+    dura_contact_mm : the dura within this distance of the skull is fixed too (0: off).
+    """
+
+    def __init__(
+        self,
+        labels_csv: str,
+        groups: Optional[Dict] = None,
+        groups_file: Optional[str] = None,
+        label_key: str = "label",
+        field_spacing_mm: float = 2.0,
+        flush_interpolation: str = "nearest",
+        seed: Optional[int] = None,
+        fixed: Sequence = ("background", "Head", "Skull"),
+        dura_contact_mm: float = 5.0,
+        device: Optional[str] = None,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self.table = LabelTable(labels_csv, groups=groups, groups_file=groups_file)
+        self.labels_csv = labels_csv
+        self.label_key = label_key
+        self.field_spacing_mm = field_spacing_mm
+        self.flush_interpolation = flush_interpolation
+        self.seed = seed
+        self.fixed = list(fixed)
+        self.dura_contact_mm = dura_contact_mm
+        self.device = default_device(device)
+
+    # ------------------------------------------------------------------ helpers
+    def generator(self) -> torch.Generator:
+        g = torch.Generator()
+        g.manual_seed(self.seed if self.seed is not None else random.randint(0, 2 ** 31 - 1))
+        return g
+
+    def fixed_mask(self, lab: torch.Tensor, spacing) -> torch.Tensor:
+        m = self.table.mask(lab, self.fixed)
+        if self.dura_contact_mm > 0:
+            m = m | near_contact(lab, self.table.ids("Dura"), self.table.ids("Skull"), self.dura_contact_mm, spacing)
+        return m
+
+    def pick_point(self, mask: torch.Tensor, gen: torch.Generator) -> Tuple[int, int, int]:
+        idx = torch.nonzero(mask)
+        if len(idx) == 0:
+            raise ValueError(f"{type(self).__name__}: empty target mask")
+        return tuple(int(v) for v in idx[int(torch.randint(len(idx), (1,), generator=gen))])
+
+    @staticmethod
+    def crop_box(center, half_vox, shape):
+        lo = [max(0, int(c) - h) for c, h in zip(center, half_vox)]
+        hi = [min(s, int(c) + h + 1) for c, h, s in zip(center, half_vox, shape)]
+        return tuple(slice(l, h) for l, h in zip(lo, hi)), lo
+
+    # ---------------------------------------------------------------- torchio
+    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+        img = subject[self.label_key]
+        lab = img.data[0].to(torch.int16)
+        spacing = tuple(float(s) for s in img.spacing)
+        grid = WarpGrid(lab.shape, spacing, field_spacing_mm=self.field_spacing_mm, device=self.device)
+        state = DeferredState(base=lab, grid=grid)
+        gen = self.generator()
+        params: Dict = {}
+        groups: List[Dict] = []
+        self.generate(state, lab, spacing, gen, params, groups)
+        labels, healthy = state.flush(mode=self.flush_interpolation)
+        img.set_data(labels[None].to(img.data.dtype))
+        subject["__label_without_lesion"] = tio.LabelMap(tensor=healthy[None], affine=img.affine)
+        subject["anomaly_groups"] = subject.get("anomaly_groups", []) + groups
+        subject["anomaly_params"] = subject.get("anomaly_params", []) + [{"transform": type(self).__name__, **params}]
+        if state.displacement is not None:
+            params.update({k: round(v, 3) for k, v in field_stats(state.displacement, grid).items()})
+        self.last_params = params
+        return subject
+
+    def generate(self, state: DeferredState, lab: torch.Tensor, spacing, gen, params: Dict, groups: List[Dict]):
+        raise NotImplementedError
