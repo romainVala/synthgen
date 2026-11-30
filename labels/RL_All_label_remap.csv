@@ -352,11 +352,11 @@ label,Name,label_RL,label_RL_Name,tissueSynth,tissueSynth_Name,tissueRegDil,tiss
 350,L_Vertebra,175,Vertebra,19,Skull,8,Skull,7,Skull,Skull,19,Skull,2,Left,0,background,0,background,2,Head_Left,Skull,22,Skull
 351,R_Vertebra_diploe,176,Vertebra_diploe,20,Skull_diploe,8,Skull,7,Skull,Skull,19,Skull,1,Right,0,background,0,background,1,Head_Right,Skull,22,Skull
 352,L_Vertebra_diploe,176,Vertebra_diploe,20,Skull_diploe,8,Skull,7,Skull,Skull,19,Skull,2,Left,0,background,0,background,2,Head_Left,Skull,22,Skull
-353,Lesion_MS_WM,177,Lesion_MS_WM,22,Lesion_MS_WM,9,Lesion,9,Lesion,LesionWM,20,Lesion,,,,,,,,,Lesion_MS_WM,23,Lesion_MS_WM
-354,Lesion_MS_GM,178,Lesion_MS_GM,23,Lesion_MS_GM,9,Lesion,9,Lesion,LesionGM,20,Lesion,,,,,,,,,Lesion_MS_GM,24,Lesion_MS_GM
-355,Lesion_MS_Striatum,179,Lesion_MS_Striatum,24,Lesion_MS_Striatum,9,Lesion,9,Lesion,LesionStri,20,Lesion,,,,,,,,,Lesion_MS_Striatum,25,Lesion_MS_Striatum
-356,Lesion_MS_Thal,180,Lesion_MS_Thal,25,Lesion_MS_Thal,9,Lesion,9,Lesion,LesionThal,20,Lesion,,,,,,,,,Lesion_MS_Thal,26,Lesion_MS_Thal
-357,Lesion_MS_MTL,181,Lesion_MS_MTL,26,Lesion_MS_MTL,9,Lesion,9,Lesion,LesionGM,20,Lesion,,,,,,,,,Lesion_MS_MTL,27,Lesion_MS_MTL
+353,Lesion_MS_WM,177,Lesion_MS_WM,22,Lesion_MS,9,Lesion,9,Lesion,LesionWM,20,Lesion,,,,,,,,,Lesion_MS_WM,23,Lesion_MS_WM
+354,Lesion_MS_GM,178,Lesion_MS_GM,22,Lesion_MS,9,Lesion,9,Lesion,LesionGM,20,Lesion,,,,,,,,,Lesion_MS_GM,24,Lesion_MS_GM
+355,Lesion_MS_Striatum,179,Lesion_MS_Striatum,22,Lesion_MS,9,Lesion,9,Lesion,LesionStri,20,Lesion,,,,,,,,,Lesion_MS_Striatum,25,Lesion_MS_Striatum
+356,Lesion_MS_Thal,180,Lesion_MS_Thal,22,Lesion_MS,9,Lesion,9,Lesion,LesionThal,20,Lesion,,,,,,,,,Lesion_MS_Thal,26,Lesion_MS_Thal
+357,Lesion_MS_MTL,181,Lesion_MS_MTL,22,Lesion_MS,9,Lesion,9,Lesion,LesionGM,20,Lesion,,,,,,,,,Lesion_MS_MTL,27,Lesion_MS_MTL
 358,Tumor_core,182,Tumor_core,27,Lesion_Tumor_core,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Tumor,28,Lesion_Tumor
 359,Tumor_necrosis,184,Tumor_necrosis,28,Lesion_Tumor_necrosis,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Tumor,28,Lesion_Tumor
 360,Tumor_enhancing,183,Tumor_enhancing,29,Lesion_Tumor_enhancing,9,Lesion,9,Lesion,Lesion,20,Lesion,,,,,,,,,Lesion_Tumor,28,Lesion_Tumor
