@@ -12,8 +12,8 @@ Geometries (``modes``):
 Each shape is made irregular (GRF added to the level, GRF gating of the support).
 
 Stage (``chronic_proba``): acute = one label ``core_label``. Chronic =
-encephalomalacia: the inside becomes a CSF cavity (``cavity_label``, by default
-the CSF sub-label of the side of the lesion), a rim of gliosis of 1-3 mm keeps
+encephalomalacia: the inside becomes a fluid cavity (``cavity_label``, by default
+the anomaly label ``Stroke_cavity``, CSF-like intensity), a rim of gliosis of 1-3 mm keeps
 ``gliosis_label``, and an *ex vacuo* effect pulls the surrounding tissue
 (ventricles, sulci widen towards the lesion) with an anchored pull.
 """
@@ -50,8 +50,9 @@ class StrokeLesion(AnomalyTransform):
     chronic_proba : probability of the chronic stage (cavity + gliosis + ex vacuo).
     gliosis_mm : gliosis rim thickness (chronic).
     ex_vacuo_frac : pull amplitude = frac x equivalent radius (chronic).
-    core_label / gliosis_label : label names; ``cavity_label`` a label name or
-        ``"CSF_side"`` (R_CSF / L_CSF according to the side of the lesion).
+    core_label / gliosis_label / cavity_label : label names. ``cavity_label`` is by
+        default its own anomaly label (intensity to draw close to the CSF); ``"CSF_side"``
+        codes the cavity as CSF (R_CSF / L_CSF according to the side of the lesion).
     """
 
     def __init__(
@@ -68,7 +69,7 @@ class StrokeLesion(AnomalyTransform):
         ex_vacuo_frac=(0.1, 0.35),
         core_label: str = "Stroke_core",
         gliosis_label: str = "Stroke_gliosis",
-        cavity_label: str = "CSF_side",
+        cavity_label: str = "Stroke_cavity",
         groups: Optional[Dict] = None,
         **kwargs,
     ):
@@ -222,7 +223,7 @@ class StrokeLesion(AnomalyTransform):
             vals[rim] = self.gliosis_v
             labels_hosts[self.gliosis_v] = hosts
             if cav.any():
-                labels_hosts[cav_v] = ["cavity"]
+                labels_hosts[cav_v] = hosts
             params.update({"gliosis_mm": round(g_mm, 2), "cavity_vox": int(cav.sum())})
         else:
             vals[m] = self.core_v

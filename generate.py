@@ -189,6 +189,14 @@ def parse_bool(val, default='False'):
 # Configs
 # -----------------------------------------------------------------------------
 
+def resolve_repo_path(path: str) -> str:
+    """Absolute paths are kept; relative ones are relative to the code base (directory of generate.py)."""
+    path = path.strip()
+    if os.path.isabs(path):
+        return path
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), path)
+
+
 def parse_config_list(raw: str) -> List[str]:
     """
     Parse a configuration string into a list of strings.
@@ -297,7 +305,8 @@ def load_config(
     transforms["preprocessing"] = get_transform_from_json(model_config["preprocessing"])
     
     res_model_config = {
-        "labels_csv": model_config["labels_csv"],
+        # relative paths (e.g. labels/RL_All_label_remap.csv) are taken from the code base
+        "labels_csv": resolve_repo_path(model_config["labels_csv"]),
         "subject_dir": model_config["subject_dir"],
         "do_erode": model_config["do_erode"],
         "label_set_name": model_config["label_set_name"],

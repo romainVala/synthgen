@@ -68,7 +68,7 @@ def main():
     ap.add_argument("--transform", required=True, choices=sorted(TRANSFORMS))
     ap.add_argument("--sets", required=True, help="JSON file {set_name: kwargs}")
     ap.add_argument("--subject", default="test_data_synth/data/labels_full_1mm/Skul_06_label_full_1mm.nii.gz")
-    ap.add_argument("--labels-csv", default="labelAllen_v1/skull/RL_All_label_remap.csv")
+    ap.add_argument("--labels-csv", default="labels/RL_All_label_remap.csv")
     ap.add_argument("--n", type=int, default=5, help="draws per parameter set")
     ap.add_argument("--zoom", type=int, default=45, help="half width (vox) of the zoom around the lesion, 0 = full slices")
     ap.add_argument("--seed", type=int, default=0, help="seed of the first draw (draw i uses seed+i)")
