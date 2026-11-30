@@ -64,6 +64,7 @@ TYPE_PRESETS = {
         "p_eat_gm": 0.0,
         "mass_effect_frac": (0.6, 1.0),
         "cyst_anomaly_proba": 0.5,
+        "n_anomalies": (1, 5),
         "anomaly_name": "cyst",
     },
 }
@@ -120,6 +121,7 @@ class PushingAnomaly(AnomalyTransform):
     edema_extra_proba / edema_extra_speed : probability that the edema may also grow in
         the extra tissues (GM, cerebellar GM) and their speeds.
     paint_on : tissues the tumour may be painted on (default: brain minus the deep nuclei).
+    n_anomalies : number of anomalies inserted by one call (cyst preset: 1-5).
     edema_labels : host group -> edema label name.
     p_eat_gm : probability that the GM under the edema is "eaten": GM edema
         becomes WM edema and the healthy volume turns GM -> WM there.
@@ -146,11 +148,11 @@ class PushingAnomaly(AnomalyTransform):
         shape_kwargs: Optional[Dict] = None,
         necrosis_proba: float = 0.7,
         necrosis_frac=(0.15, 0.5),
-        necrosis_blob=(0.15, 0.35),
+        necrosis_blob=(0.04, 0.12),
         ring_proba: float = 0.6,
         ring_mm=(1.0, 4.0),
         edema_proba: float = 0.8,
-        edema_mm=(5.0, 25.0),
+        edema_mm=(3.0, 15.0),
         edema_speed: Optional[Dict[str, float]] = None,
         edema_labels: Optional[Dict[str, str]] = None,
         p_eat_gm: float = 0.25,
@@ -165,6 +167,7 @@ class PushingAnomaly(AnomalyTransform):
         edema_extra_proba: float = 0.5,
         edema_extra_speed: Optional[Dict[str, float]] = None,
         cyst_anomaly_proba: float = 1.0,
+        n_anomalies=1,
         **kwargs,
     ):
         groups = {**MS_GROUPS, **(kwargs.pop("groups", None) or {})}
@@ -180,6 +183,7 @@ class PushingAnomaly(AnomalyTransform):
         self.necrosis_proba, self.necrosis_frac, self.necrosis_blob = necrosis_proba, necrosis_frac, necrosis_blob
         self.paint_on = paint_on if paint_on is not None else DEFAULT_PAINT_ON
         self.cyst_anomaly_proba = cyst_anomaly_proba
+        self.n_anomalies = n_anomalies
         self.edema_extra_proba = edema_extra_proba
         self.edema_extra_speed = DEFAULT_EDEMA_EXTRA_SPEED if edema_extra_speed is None else edema_extra_speed
         self.ring_proba, self.ring_mm = ring_proba, ring_mm
@@ -195,6 +199,18 @@ class PushingAnomaly(AnomalyTransform):
         self.anomaly_name = anomaly_name
 
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
+        n = draw_int(self.n_anomalies, gen)
+        instances = []
+        for _ in range(n):
+            p: Dict = {}
+            self._generate_one(state, lab, spacing, gen, p, groups)
+            instances.append(p)
+        params.update(instances[0])  # first one at top level (centre for the planches)
+        params["n_anomalies"] = n
+        if n > 1:
+            params["instances"] = instances
+
+    def _generate_one(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
         dev = self.device
         target = self.table.mask(lab, self.target)
         R0 = draw_range(self.radius_mm, gen)
@@ -294,14 +310,15 @@ class PushingAnomaly(AnomalyTransform):
             params["ring_mm"] = round(th, 2)
         necro = bernoulli(self.necrosis_proba, gen)
         if necro:
-            # several components: central bias (weight w) + GRF of blobs ~ necrosis_blob x R,
+            # granular: central bias (weight w) + fine GRF (blobs ~ necrosis_blob x R, >= 1 voxel)
+            # + half a coarser GRF (3x), thresholded to keep ``frac`` of the inside of the core
             # thresholded to keep ``frac`` of the inside of the core
             frac = draw_range(self.necrosis_frac, gen)
-            blob = max(draw_range(self.necrosis_blob, gen) * R, 1.5)
-            wc = draw_range((0.0, 1.5), gen)
+            blob = max(draw_range(self.necrosis_blob, gen) * R, 1.0 * min(spacing))
+            wc = draw_range((0.0, 0.8), gen)
             inside = core & (lesion != self.ring_v)
             if inside.any():
-                field = wc * din / (din.max() + 1e-6) * 2 + grf(blob)
+                field = wc * din / (din.max() + 1e-6) * 2 + grf(blob) + 0.5 * grf(3 * blob)
                 vals = field[inside]
                 thr = float(torch.quantile(vals.float()[:2000000], 1 - frac))
                 lesion[inside & (field > thr)] = self.necro_v
