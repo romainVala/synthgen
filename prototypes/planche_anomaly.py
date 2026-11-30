@@ -48,6 +48,7 @@ LESION_COLORS = {
     "edema_WM": (0.2, 0.8, 0.9), "edema_GM": (0.1, 0.5, 0.9), "edema_Cereb": (0.2, 0.9, 0.5),
     "edema_Thal": (0.4, 0.9, 0.3), "edema_Stria": (0.0, 0.45, 0.25),
     "Cyst_fluid": (0.1, 0.2, 0.8), "Cyst_wall": (1.0, 0.55, 0.0),
+    "Tumor_cyst": (0.15, 0.25, 0.75), "Tumor_calcification": (1.0, 1.0, 1.0),
     "Stroke_core": (1.0, 0.3, 0.7), "Stroke_gliosis": (1.0, 0.75, 0.85), "Stroke_cavity": (0.45, 0.1, 0.5),
 }
 OTHER_LESION = (1.0, 0.3, 0.7)
@@ -131,7 +132,7 @@ def main():
                 a.set_title(ttl, fontsize=9)
                 a.axis("off")
             desc = ", ".join(f"{k}={p[k]}" for k in ("radius_mm", "n_foci", "infiltrating", "mass_effect_A_mm",
-                                                      "edema_mm", "gm_eaten", "mode", "n_lesions", "sites_count", "fazekas", "stage", "type") if k in p)
+                                                      "edema_mm", "gm_eaten", "mode", "n_lesions", "sites_count", "fazekas", "stage", "type", "site", "solid", "cystic_nodule", "calcification", "callosal") if k in p)
             import textwrap
             axs[r, 0].set_title("\n".join(textwrap.wrap(f"#{r} {desc}", 45)), fontsize=8, loc="left")
         # legend: anomaly labels present in this set

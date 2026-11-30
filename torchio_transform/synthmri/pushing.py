@@ -35,7 +35,7 @@ import torch
 
 from ..common.anomaly import AnomalyTransform, bernoulli, draw_int, draw_range
 from ..common.deferred import Layer
-from ..common.fields import gaussian_random_field, geodesic_distance, mm_to_vox
+from ..common.fields import distance_to_capped, gaussian_random_field, geodesic_distance, mm_to_vox
 from ..common.shapes import draw_shape, inner_distance, outer_distance
 from ..common.warp import anchored_velocity, finalize, fixed_region_weight
 from .ms import MS_GROUPS
@@ -49,8 +49,89 @@ DEFAULT_EDEMA_LABELS = {"WM": "edema_WM", "GM": "edema_GM", "Cereb": "edema_Cere
                         "deep_nuclei": "edema_Stria", "MTL": "edema_GM"}
 
 
+PUSH_GROUPS = {
+    "Cerebellum": {"union": ["Cereb", {"names": ["*white_matter_of_hindbrain*", "*cerebellar_peduncle*"]}]},
+    "Midline": {"union": ["Thal", {"names": ["*pons*", "*pontine*", "*midbrain*", "*medulla*"]}]},
+    "Fourth_ventricle": {"names": ["*fourth_ventricle*"]},
+}
+
+_SMOOTH = {"deformed_ellipsoid": {"max_aspect": 1.3, "deform": 0.1, "irregularity": 0.03}}
+
+#: clinical sub-types (see the doc "Tumeurs cérébrales : sous-types cliniques"); the
+#: point is variability, not the real frequencies: draw them uniformly (type="all")
 TYPE_PRESETS = {
     "tumor": {},
+    "glioblastoma": {
+        "radius_mm": (10.0, 30.0), "n_foci": (1, 3), "callosal_proba": 0.25,
+        "shape_modes": {"grf_blob": 0.4, "deformed_ellipsoid": 0.6},
+        "ring_proba": 0.95, "ring_mm": (1.5, 4.0), "ring_modulation": 0.4,
+        "necrosis_proba": 0.95, "necrosis_frac": (0.5, 0.9),
+        "edema_proba": 0.95, "edema_mm": (6.0, 15.0), "edema_extra_proba": 0.5,
+        "mass_effect_frac": (0.4, 0.8), "infiltrating_proba": 0.2,
+    },
+    "low_grade": {
+        "target": {"WM_cerebral": 0.5, "juxtacortical": 0.5}, "depth_groups": (),
+        "radius_mm": (8.0, 25.0), "n_foci": (1, 1), "shape_modes": {"grf_blob": 1.0},
+        "ring_proba": 0.1, "ring_mm": (1.0, 3.0), "ring_modulation": 0.8, "necrosis_proba": 0.05,
+        "edema_proba": 0.3, "edema_mm": (2.0, 6.0), "edema_extra_proba": 0.8,
+        "mass_effect_frac": (0.1, 0.4), "infiltrating_proba": 0.5,
+    },
+    "oligodendroglioma": {
+        "target": "juxtacortical", "depth_groups": (),
+        "radius_mm": (8.0, 25.0), "n_foci": (1, 1), "shape_modes": {"grf_blob": 1.0},
+        "ring_proba": 0.4, "ring_mm": (1.0, 3.0), "ring_modulation": 0.8, "necrosis_proba": 0.1,
+        "calcification_proba": 0.8, "calcification_frac": (0.02, 0.08),
+        "edema_proba": 0.3, "edema_mm": (2.0, 5.0), "edema_extra_proba": 0.8,
+        "mass_effect_frac": (0.1, 0.3), "infiltrating_proba": 0.4,
+    },
+    "metastasis": {
+        "target": {"juxtacortical": 0.8, "Cerebellum": 0.2}, "depth_groups": (),
+        "radius_mm": (2.0, 15.0), "radius_log": True, "n_anomalies": (1, 8), "n_foci": (1, 1),
+        "shape_modes": {"deformed_ellipsoid": 1.0}, "shape_kwargs": _SMOOTH,
+        "solid_proba": 0.3, "ring_proba": 0.9, "ring_mm": (1.0, 3.0), "ring_modulation": 0.1,
+        "necrosis_proba": 0.8, "necrosis_min_radius_mm": 8.0, "necrosis_frac": (0.3, 0.8),
+        "edema_proba": 0.9, "edema_rel": (1.0, 3.0), "edema_mm": (3.0, 12.0), "edema_extra_proba": 0.0,
+        "mass_effect_frac": (0.3, 0.6), "infiltrating_proba": 0.0,
+    },
+    "lymphoma": {
+        "target": {"periventricular": 0.6, "Callosum": 0.2, "deep_nuclei": 0.1, "Thal": 0.1}, "depth_groups": (),
+        "paint_on": "Brain", "radius_mm": (6.0, 20.0), "n_anomalies": (1, 3), "n_foci": (1, 1),
+        "callosal_proba": 0.2,
+        "shape_modes": {"deformed_ellipsoid": 1.0},
+        "shape_kwargs": {"deformed_ellipsoid": {"max_aspect": 1.6, "deform": 0.2, "irregularity": 0.15}},
+        "solid_proba": 1.0, "necrosis_proba": 0.05,
+        "edema_proba": 0.7, "edema_mm": (3.0, 10.0), "mass_effect_frac": (0.1, 0.3), "infiltrating_proba": 0.3,
+    },
+    "meningioma": {
+        "target": "dural", "depth_groups": (), "paint_on": ["Brain", "CSF", "Ventricles", "Dura"],
+        "radius_mm": (8.0, 25.0), "n_foci": (1, 1),
+        "shape_modes": {"deformed_ellipsoid": 1.0}, "shape_kwargs": _SMOOTH,
+        "solid_proba": 1.0, "necrosis_proba": 0.1, "necrosis_min_radius_mm": 15.0,
+        "calcification_proba": 0.2, "calcification_frac": (0.01, 0.05),
+        "edema_proba": 0.4, "edema_mm": (3.0, 10.0), "edema_extra_proba": 1.0,
+        "mass_effect_frac": (0.6, 1.0), "infiltrating_proba": 0.0,
+    },
+    "cystic_nodule": {
+        "target": {"Cerebellum": 0.6, "WM_cerebral": 0.4}, "depth_groups": (),
+        "radius_mm": (8.0, 22.0), "n_foci": (1, 1),
+        "shape_modes": {"deformed_ellipsoid": 1.0}, "shape_kwargs": _SMOOTH,
+        "cystic_nodule_proba": 1.0, "ring_proba": 0.3, "ring_mm": (1.0, 2.0), "ring_modulation": 0.1,
+        "edema_proba": 0.3, "edema_mm": (2.0, 6.0), "mass_effect_frac": (0.5, 0.9), "infiltrating_proba": 0.0,
+    },
+    "midline_glioma": {
+        "target": "Midline", "depth_groups": (), "paint_on": "Brain",
+        "radius_mm": (8.0, 20.0), "n_foci": (1, 1), "shape_modes": {"grf_blob": 1.0},
+        "ring_proba": 0.15, "ring_modulation": 0.8, "necrosis_proba": 0.1,
+        "edema_proba": 0.2, "edema_mm": (2.0, 5.0), "mass_effect_frac": (0.2, 0.5), "infiltrating_proba": 0.5,
+    },
+    "posterior_fossa": {
+        "target": "near_4th_ventricle", "depth_groups": (), "paint_on": ["Brain", "Ventricles"],
+        "radius_mm": (10.0, 25.0), "n_foci": (1, 2),
+        "ring_proba": 0.5, "ring_mm": (1.0, 4.0), "ring_modulation": 0.8,
+        "necrosis_proba": 0.4, "necrosis_frac": (0.1, 0.3),
+        "calcification_proba": 0.3, "calcification_frac": (0.01, 0.05),
+        "edema_proba": 0.2, "edema_mm": (2.0, 6.0), "mass_effect_frac": (0.4, 0.8), "infiltrating_proba": 0.1,
+    },
     "cyst": {
         "target": "CSF",
         "depth_groups": (),
@@ -68,6 +149,8 @@ TYPE_PRESETS = {
         "anomaly_name": "cyst",
     },
 }
+ALL_TUMORS = ["glioblastoma", "low_grade", "oligodendroglioma", "metastasis", "lymphoma", "meningioma",
+              "cystic_nodule", "midline_glioma", "posterior_fossa"]
 
 
 def drop_small(mask: torch.Tensor, spacing, min_mm3: float) -> torch.Tensor:
@@ -130,9 +213,20 @@ class PushingAnomaly(AnomalyTransform):
     anomaly_name : name of the layer and of the ``anomaly_groups`` entry.
     """
 
-    def __init__(self, type: str = "tumor", **kwargs):
+    def __init__(self, type="tumor", **kwargs):
+        if type == "all":
+            type = ALL_TUMORS
+        if isinstance(type, (list, tuple)):  # one sub-type drawn uniformly at each call
+            self.sub = [PushingAnomaly(type=t, **kwargs) for t in type]
+            self.type = list(type)
+            AnomalyTransform.__init__(self, **{k: v for k, v in kwargs.items()
+                                                if k in ("labels_csv", "groups", "groups_file", "label_key",
+                                                         "field_spacing_mm", "flush_interpolation", "seed",
+                                                         "fixed", "dura_contact_mm", "device", "p")})
+            return
         if type not in TYPE_PRESETS:
-            raise ValueError(f"PushingAnomaly: unknown type {type!r}, expected one of {list(TYPE_PRESETS)}")
+            raise ValueError(f"PushingAnomaly: unknown type {type!r}, expected one of {list(TYPE_PRESETS)} or 'all'")
+        self.sub = None
         self.type = type
         self._init(**{**TYPE_PRESETS[type], **kwargs})
 
@@ -168,9 +262,20 @@ class PushingAnomaly(AnomalyTransform):
         edema_extra_speed: Optional[Dict[str, float]] = None,
         cyst_anomaly_proba: float = 1.0,
         n_anomalies=1,
+        radius_log: bool = False,
+        solid_proba: float = 0.0,
+        necrosis_min_radius_mm: float = 0.0,
+        edema_rel=None,
+        callosal_proba: float = 0.0,
+        cystic_nodule_proba: float = 0.0,
+        nodule_frac=(0.25, 0.45),
+        calcification_proba: float = 0.0,
+        calcification_frac=(0.02, 0.08),
+        cyst_label="Tumor_cyst",
+        calcification_label="Tumor_calcification",
         **kwargs,
     ):
-        groups = {**MS_GROUPS, **(kwargs.pop("groups", None) or {})}
+        groups = {**MS_GROUPS, **PUSH_GROUPS, **(kwargs.pop("groups", None) or {})}
         super().__init__(groups=groups, **kwargs)
         self.target = target
         self.radius_mm = radius_mm
@@ -197,8 +302,58 @@ class PushingAnomaly(AnomalyTransform):
         self.ring_v = self.table.value(ring_label)
         self.ring_modulation = ring_modulation
         self.anomaly_name = anomaly_name
+        self.radius_log, self.solid_proba = radius_log, solid_proba
+        self.necrosis_min_radius_mm, self.edema_rel = necrosis_min_radius_mm, edema_rel
+        self.callosal_proba = callosal_proba
+        self.cystic_nodule_proba, self.nodule_frac = cystic_nodule_proba, nodule_frac
+        self.calcification_proba, self.calcification_frac = calcification_proba, calcification_frac
+        self.cyst_label, self.calcification_label = cyst_label, calcification_label
+        self.cyst_v = self.table.value(cyst_label) if cyst_label in self.table.value_of else None
+        self.calc_v = self.table.value(calcification_label) if calcification_label in self.table.value_of else None
+
+    # ------------------------------------------------------------- targets
+    def target_mask(self, lab, spacing, spec):
+        """Label group, or a site: juxtacortical / periventricular / dural / near_4th_ventricle."""
+        T = self.table
+        if spec == "juxtacortical":
+            return T.mask(lab, "WM_cerebral") & (distance_to_capped(T.mask(lab, "GM"), spacing, 4.0) <= 3.0)
+        if spec == "periventricular":
+            return T.mask(lab, "WM_cerebral") & (distance_to_capped(T.mask(lab, "Lat_vent"), spacing, 11.0) <= 10.0)
+        if spec == "dural":  # extra-cerebral CSF along the dura (meningioma)
+            return T.mask(lab, "CSF") & (distance_to_capped(T.mask(lab, "Dura"), spacing, 3.0) <= 2.0)
+        if spec == "near_4th_ventricle":
+            dom = T.mask(lab, ["Cerebellum", "Infratentorial_WM", "Fourth_ventricle"])
+            return dom & (distance_to_capped(T.mask(lab, "Fourth_ventricle"), spacing, 13.0) <= 12.0)
+        return T.mask(lab, spec)
+
+    @staticmethod
+    def _hi(v):
+        return float(v if isinstance(v, (int, float)) else v[1])
+
+    def callosal_centres(self, lab, spacing, center):
+        """Butterfly extension: nearest corpus callosum voxel (rel. radius 0.4) and the
+        mirror of the centre in the other hemisphere (rel. radius 0.6)."""
+        T = self.table
+        cc = torch.nonzero(T.mask(lab, "Callosum")).float()
+        if len(cc) == 0:
+            return []
+        c = torch.tensor(center, dtype=torch.float32, device=cc.device)
+        sp = torch.tensor(spacing, dtype=torch.float32, device=cc.device)
+        p = cc[((cc - c) * sp).norm(dim=1).argmin()]
+        names = T.names
+        ids_r = [k for k, n in names.items() if n.startswith("R_")]
+        ids_l = [k for k, n in names.items() if n.startswith("L_")]
+        lr = (torch.nonzero(torch.isin(lab, torch.tensor(ids_l, device=lab.device))).float().mean(0)
+              - torch.nonzero(torch.isin(lab, torch.tensor(ids_r, device=lab.device))).float().mean(0)).to(cc.device)
+        lr = lr / lr.norm()
+        mirror = c - 2 * ((c - p) @ lr) * lr
+        clip = lambda q: [int(min(max(round(float(v)), 0), s - 1)) for v, s in zip(q, lab.shape)]
+        return [(clip(p), 0.4), (clip(mirror), 0.6)]
 
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
+        if self.sub is not None:
+            k = int(torch.randint(len(self.sub), (1,), generator=gen))
+            return self.sub[k].generate(state, lab, spacing, gen, params, groups)
         n = draw_int(self.n_anomalies, gen)
         instances = []
         for _ in range(n):
@@ -212,8 +367,16 @@ class PushingAnomaly(AnomalyTransform):
 
     def _generate_one(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
         dev = self.device
-        target = self.table.mask(lab, self.target)
-        R0 = draw_range(self.radius_mm, gen)
+        spec = self.target
+        if isinstance(spec, dict):
+            keys = list(spec)
+            w = torch.tensor([float(spec[k]) for k in keys])
+            spec = keys[int(torch.multinomial(w / w.sum(), 1, generator=gen))]
+        params["site"] = str(spec)
+        target = self.target_mask(lab.to(dev), spacing, spec)
+        if not target.any():
+            target = self.table.mask(lab.to(dev), "WM_cerebral")
+        R0 = draw_range(self.radius_mm, gen, log=self.radius_log)
         if not self.depth_groups:  # no depth constraint (e.g. cyst in the CSF)
             center = self.pick_point(target, gen)
             R = R0
@@ -230,7 +393,7 @@ class PushingAnomaly(AnomalyTransform):
             dmax = float(depth[target].max()) if target.any() else 0.0
             ok = target & (depth >= 0.8 * dmax)
         center = self.pick_point(ok if ok.any() else target, gen)
-        cap = self.depth_factor * float(depth[center]) + 2.0
+        cap = self.depth_factor * float(depth.to(target.device)[center]) + 2.0
         R = min(R0, cap)
         params.update({"center_vox": list(center), "radius_drawn_mm": round(R0, 1), "depth_mm": round(float(depth[center]), 1),
                        "radius_mm": round(R, 1)})
@@ -241,8 +404,17 @@ class PushingAnomaly(AnomalyTransform):
 
         # ---- crop and core shape (in the space of the insertion = final space)
         e_max = self.edema_mm if isinstance(self.edema_mm, (int, float)) else self.edema_mm[1]
+        if self.edema_rel is not None:
+            e_max = min(e_max, self._hi(self.edema_rel) * R)
         half = [int(round((2.2 * R + 1.5 * e_max + 5) / sp)) for sp in spacing]
-        box, lo = self.crop_box(center, half, lab.shape)
+        extra_centres = []
+        if bernoulli(self.callosal_proba, gen):
+            extra_centres = self.callosal_centres(lab, spacing, center)
+            params["callosal"] = bool(extra_centres)
+        pts = [list(center)] + [list(c) for c, _ in extra_centres]
+        lo = [max(0, min(p[a] for p in pts) - half[a]) for a in range(3)]
+        hi = [min(lab.shape[a], max(p[a] for p in pts) + half[a] + 1) for a in range(3)]
+        box = tuple(slice(l, h) for l, h in zip(lo, hi))
         cshape = tuple(b.stop - b.start for b in box)
         c_loc = [c - l for c, l in zip(center, lo)]
         level, sinfo = draw_shape(self.shape_modes, cshape, c_loc, R, spacing, gen=gen, device=dev, **self.shape_kwargs)
@@ -259,6 +431,10 @@ class PushingAnomaly(AnomalyTransform):
             lk, _ = draw_shape(self.shape_modes, cshape, c_k, r, spacing, gen=gen, device=dev, **self.shape_kwargs)
             level = torch.maximum(level, lk)
             sat.append(round(r, 1))
+        for (c_x, rel) in extra_centres:  # butterfly: corpus callosum + other hemisphere
+            ck = [c - l for c, l in zip(c_x, lo)]
+            lk, _ = draw_shape(self.shape_modes, cshape, ck, rel * R, spacing, gen=gen, device=dev, **self.shape_kwargs)
+            level = torch.maximum(level, lk)
         params["n_foci"] = nf
         if sat:
             params["satellite_radii_mm"] = sat
@@ -302,13 +478,31 @@ class PushingAnomaly(AnomalyTransform):
         lesion[core] = self.core_v
         grf = lambda s: gaussian_random_field(cshape, mm_to_vox(s, spacing), device=dev, generator=gen)[0, 0]
 
-        ring = bernoulli(self.ring_proba, gen)
+        solid = bernoulli(self.solid_proba, gen)
+        cystic = self.cyst_v is not None and bernoulli(self.cystic_nodule_proba, gen)
+        params.update({"solid": solid, "cystic_nodule": cystic})
+        if solid:  # homogeneous enhancement of the whole core
+            lesion[core] = self.ring_v
+        if cystic:  # fluid cyst + enhancing mural nodule on its wall
+            lesion[core] = self.cyst_v
+            u = torch.randn(3, generator=gen)
+            u = u / u.norm()
+            rn = max(draw_range(self.nodule_frac, gen) * R, 1.5)
+            cn = [c + float(ui) * 0.75 * R / sp for c, ui, sp in zip(c_loc, u, spacing)]
+            ax = [(torch.arange(n_, device=dev, dtype=torch.float32) - c) * sp for n_, c, sp in zip(cshape, cn, spacing)]
+            zz, yy, xx = torch.meshgrid(*ax, indexing="ij")
+            nod = ((zz ** 2 + yy ** 2 + xx ** 2) <= rn ** 2) & brain
+            lesion[nod] = self.ring_v
+            core = core | nod
+            params["nodule_mm"] = round(rn, 1)
+        ring = (not solid) and bernoulli(self.ring_proba, gen)
         if ring:
-            th = max(draw_range(self.ring_mm, gen), min(spacing))  # at least one voxel
+            # at least one voxel, at most a quarter of the radius (keeps room for the necrosis)
+            th = max(min(draw_range(self.ring_mm, gen), 0.25 * R), min(spacing))
             shell = core & (din <= th * (1 + self.ring_modulation * grf(max(R / 3, 2))).clamp(min=0.3))
             lesion[shell] = self.ring_v
             params["ring_mm"] = round(th, 2)
-        necro = bernoulli(self.necrosis_proba, gen)
+        necro = (not cystic) and R >= self.necrosis_min_radius_mm and bernoulli(self.necrosis_proba, gen)
         if necro:
             # granular: central bias (weight w) + fine GRF (blobs ~ necrosis_blob x R, >= 1 voxel)
             # + half a coarser GRF (3x), thresholded to keep ``frac`` of the inside of the core
@@ -316,7 +510,10 @@ class PushingAnomaly(AnomalyTransform):
             frac = draw_range(self.necrosis_frac, gen)
             blob = max(draw_range(self.necrosis_blob, gen) * R, 1.0 * min(spacing))
             wc = draw_range((0.0, 0.8), gen)
-            inside = core & (lesion != self.ring_v)
+            if solid:  # necrosis of a solid tumour: keep an enhancing rim of >= 1 voxel
+                inside = core & (din > max(min(spacing), 1.0))
+            else:
+                inside = core & (lesion != self.ring_v)
             if inside.any():
                 field = wc * din / (din.max() + 1e-6) * 2 + grf(blob) + 0.5 * grf(3 * blob)
                 vals = field[inside]
@@ -324,17 +521,28 @@ class PushingAnomaly(AnomalyTransform):
                 lesion[inside & (field > thr)] = self.necro_v
             params.update({"necrosis_frac": round(frac, 2), "necrosis_blob_mm": round(blob, 1),
                            "necrosis_central_w": round(wc, 2)})
-        params.update({"ring": ring, "necrosis": necro})
+        calc = self.calc_v is not None and bernoulli(self.calcification_proba, gen)
+        if calc:  # punctate calcifications inside the tumour (voxel-size spots)
+            cf = draw_range(self.calcification_frac, gen)
+            g = grf(max(0.7, 0.7 * min(spacing)))
+            inside = core & (lesion != self.cyst_v if self.cyst_v is not None else core)
+            vals = g[inside]
+            if vals.numel() > 10:
+                thr = float(torch.quantile(vals.float()[:2000000], 1 - cf))
+                lesion[inside & (g > thr)] = self.calc_v
+            params["calcification_frac"] = round(cf, 3)
+        params.update({"ring": ring, "necrosis": necro, "calcification": calc})
 
         # ---- edema, extent scaled by the tissue speed of the (deformed) host
-        labels_hosts: Dict[int, List[str]] = {self.core_v: [str(self.target)]}
-        if ring:
-            labels_hosts[self.ring_v] = [str(self.target)]
-        if necro:
-            labels_hosts[self.necro_v] = [str(self.target)]
+        site = params.get("site", str(self.target))
+        labels_hosts: Dict[int, List[str]] = {int(v): [site] for v in lesion.unique().tolist() if v != 0}
         eat = False
         if bernoulli(self.edema_proba, gen):
-            ext = draw_range(self.edema_mm, gen) * (1.5 if infiltrating else 1.0)
+            if self.edema_rel is not None:
+                ext = min(draw_range(self.edema_rel, gen) * R, self._hi(self.edema_mm))
+            else:
+                ext = draw_range(self.edema_mm, gen)
+            ext *= 1.5 if infiltrating else 1.0
             speed = torch.zeros(cshape, device=dev)
             extra = bernoulli(self.edema_extra_proba, gen)
             params["edema_extra"] = extra
