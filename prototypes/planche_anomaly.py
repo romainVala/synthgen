@@ -46,7 +46,7 @@ DEEP = (0.45, 0.5, 0.6)
 LESION_COLORS = {
     "Tumor_core": (0.9, 0.1, 0.1), "Tumor_necrosis": (0.3, 0.0, 0.3), "Tumor_enhancing": (1.0, 0.85, 0.0),
     "edema_WM": (0.2, 0.8, 0.9), "edema_GM": (0.1, 0.5, 0.9), "edema_Cereb": (0.2, 0.9, 0.5),
-    "edema_Thal": (0.4, 0.9, 0.3), "edema_Stria": (0.6, 0.9, 0.2),
+    "edema_Thal": (0.4, 0.9, 0.3), "edema_Stria": (0.0, 0.45, 0.25),
     "Cyst_fluid": (0.1, 0.2, 0.8), "Cyst_wall": (1.0, 0.55, 0.0),
     "Stroke_core": (1.0, 0.3, 0.7), "Stroke_gliosis": (1.0, 0.75, 0.85), "Stroke_cavity": (0.45, 0.1, 0.5),
 }
@@ -134,6 +134,13 @@ def main():
                                                       "edema_mm", "gm_eaten", "mode", "n_lesions", "sites_count", "fazekas", "stage", "type") if k in p)
             import textwrap
             axs[r, 0].set_title("\n".join(textwrap.wrap(f"#{r} {desc}", 45)), fontsize=8, loc="left")
+        # legend: anomaly labels present in this set
+        from matplotlib.patches import Patch
+        present = sorted({int(v) for _, res, _, _ in rows for v in np.unique(res) if v >= 353})
+        names = tab.set_index("label")["Name"]
+        handles = [Patch(color=cmap(v / (nlab - 1)), label=names.get(v, str(v))) for v in present]
+        if handles:
+            fig.legend(handles=handles, loc="upper right", ncol=min(len(handles), 5), fontsize=9)
         fig.suptitle(f"{args.transform} / {set_name}", fontsize=12)
         fig.tight_layout()
         fig.savefig(os.path.join(args.out, f"planche_{set_name}.png"), dpi=80)

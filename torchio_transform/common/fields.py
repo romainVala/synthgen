@@ -241,3 +241,40 @@ def distance_to_capped(mask: torch.Tensor, spacing: Sequence[Number] = (1.0, 1.0
         dist[new] = i * sp
         cur = nxt
     return dist[0, 0]
+
+
+def geodesic_distance(seed: torch.Tensor, speed: torch.Tensor, spacing: Sequence[Number] = (1.0, 1.0, 1.0),
+                      max_mm: float = 30.0, max_iter: Optional[int] = None) -> torch.Tensor:
+    """Geodesic (travel-time) distance in mm from ``seed`` through a medium of
+    local ``speed`` (0 = not crossable), (D,H,W) float, inf where not reached.
+
+    Iterative relaxation on the 26-neighbourhood (GPU friendly): the cost of a
+    step is its length / mean speed of the two voxels. The result is a
+    connected growth from the seed (it never jumps across a zero-speed gap),
+    and distances beyond ``max_mm`` are left at inf.
+    """
+    sp = [float(s) for s in spacing]
+    dev = speed.device
+    D = torch.full(speed.shape, float("inf"), device=dev)
+    D[seed.to(dev).bool()] = 0.0
+    sp_ = speed.float().clamp(min=0)
+    INF = float("inf")
+    offs = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]
+    lens = [math.sqrt((a * sp[0]) ** 2 + (b * sp[1]) ** 2 + (c * sp[2]) ** 2) for a, b, c in offs]
+    n_iter = max_iter or int(math.ceil(max_mm / min(sp) / max(float(sp_[sp_ > 0].min()) if (sp_ > 0).any() else 1.0, 0.05))) + 2
+    pad = lambda x, v: F.pad(x[None, None], (1, 1, 1, 1, 1, 1), value=v)[0, 0]
+    sp_pad = pad(sp_, 0.0)
+    for _ in range(n_iter):
+        Dp = pad(D, INF)
+        new = D
+        for (a, b, c), L in zip(offs, lens):
+            sl = (slice(1 + a, Dp.shape[0] - 1 + a), slice(1 + b, Dp.shape[1] - 1 + b), slice(1 + c, Dp.shape[2] - 1 + c))
+            v = 0.5 * (sp_ + sp_pad[sl])
+            cand = Dp[sl] + torch.where(v > 0, L / v.clamp(min=1e-6), torch.full_like(v, INF))
+            new = torch.minimum(new, cand)
+        new = torch.where(sp_ > 0, new, D)  # only crossable voxels get updated
+        new = torch.where(new > max_mm, torch.full_like(new, INF), new)
+        if torch.equal(new, D):
+            break
+        D = new
+    return D
