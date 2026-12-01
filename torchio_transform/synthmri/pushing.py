@@ -451,7 +451,7 @@ class PushingAnomaly(AnomalyTransform):
         params["mass_effect_A_mm"] = round(A, 2)
         if A > 0:
             w = fixed_region_weight(state.grid, state.grid.to_coarse(self.fixed_mask(lab, spacing)), ramp_mm=3.0)
-            d = finalize(anchored_velocity(state.grid, center, R, A, push=True), state.grid, w)
+            d = finalize(anchored_velocity(state.grid, state.to_full(center), R, A, push=True), state.grid, w)
             state.add_deformation(d, {"name": "tumor_mass_effect", "A_mm": A, "R_mm": R})
 
         _, healthy = state.view(box)

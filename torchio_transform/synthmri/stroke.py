@@ -225,7 +225,7 @@ class StrokeLesion(AnomalyTransform):
             if A > 0.3:
                 c = info["center_vox"]
                 wfix = fixed_region_weight(state.grid, state.grid.to_coarse(self.fixed_mask(lab, spacing)), ramp_mm=3.0)
-                d = finalize(anchored_velocity(state.grid, c, max(R_eq, 2.0), A, push=False), state.grid, wfix)
+                d = finalize(anchored_velocity(state.grid, state.to_full(c), max(R_eq, 2.0), A, push=False), state.grid, wfix)
                 state.add_deformation(d, {"name": "stroke_ex_vacuo", "A_mm": A, "R_mm": R_eq})
             params["ex_vacuo_A_mm"] = round(A, 2)
 

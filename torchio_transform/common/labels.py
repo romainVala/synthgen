@@ -16,7 +16,25 @@ def _bbox(mask: np.ndarray, margin: Sequence[int]):
 
 
 def mask_of(labels: torch.Tensor, ids: Sequence[int]) -> torch.Tensor:
-    return torch.isin(labels, torch.as_tensor(list(ids), dtype=labels.dtype, device=labels.device))
+    """Boolean mask of the voxels whose label is in ``ids``.
+
+    Look-up table indexed by the labels, by slabs: ``torch.isin`` broadcasts
+    (voxels x ids) and needs tens of GB on a 0.25 mm volume.
+    """
+    ids = [int(i) for i in ids]
+    out = torch.zeros(labels.shape, dtype=torch.bool, device=labels.device)
+    if not ids or labels.numel() == 0:
+        return out
+    lo = int(labels.min())
+    hi = max(int(labels.max()), max(ids))
+    lut = torch.zeros(hi - min(lo, 0) + 1, dtype=torch.bool, device=labels.device)
+    off = -min(lo, 0)
+    keep = [i + off for i in ids if 0 <= i + off < lut.numel()]
+    lut[torch.as_tensor(keep, dtype=torch.long, device=labels.device)] = True
+    step = max(1, int(2 ** 26 // max(1, labels[0].numel()))) if labels.dim() >= 1 else 1
+    for z in range(0, labels.shape[0], step):
+        out[z:z + step] = lut[labels[z:z + step].long() + off]
+    return out
 
 
 def near_contact(

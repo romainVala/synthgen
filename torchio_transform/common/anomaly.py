@@ -80,6 +80,42 @@ def dispatch_generate(obj, state, lab, spacing, gen, params, groups) -> bool:
     return True
 
 
+class WorkState:
+    """The deferred state seen on a coarser work grid (every ``f``-th voxel, f = work /
+    label spacing): shapes, distances and fields of the anomalies are computed at the work
+    resolution (patches stay small at 0.25 mm); the layers are painted smoothly at full
+    resolution and the healthy labels are interpolated once at full resolution.
+
+    Work voxel i <-> full voxel i * f + f // 2.
+    """
+
+    def __init__(self, state: DeferredState, f: int):
+        self.s, self.f, self.c = state, int(f), int(f) // 2
+
+    @property
+    def grid(self):
+        return self.s.grid
+
+    @property
+    def displacement(self):
+        return self.s.displacement
+
+    def to_full(self, p):
+        return [int(v) * self.f + self.c for v in p]
+
+    def view(self, box):
+        region = tuple(slice(b.start * self.f + self.c, (b.stop - 1) * self.f + self.c + 1, self.f) for b in box)
+        return self.s.view(region)
+
+    def add_deformation(self, d, info=None):
+        self.s.add_deformation(d, info)
+
+    def add_layer(self, layer: Layer, info=None):
+        layer.offset = tuple(self.to_full(layer.offset))
+        layer.scale = self.f
+        self.s.add_layer(layer, info)
+
+
 class AnomalyTransform(tio.Transform):
     """Common machinery; subclasses implement :meth:`generate`.
 
@@ -93,6 +129,9 @@ class AnomalyTransform(tio.Transform):
     seed : optional seed (reproducible draws).
     fixed : label groups that never move under the deformations of the transform.
     dura_contact_mm : the dura within this distance of the skull is fixed too (0: off).
+    work_spacing_mm : resolution at which the anomalies are computed (shapes, distances,
+        edema growth) when the labels are finer (0.25 mm); the result is painted smoothly at
+        full resolution, the healthy tissue is interpolated once at full resolution.
     """
 
     def __init__(
@@ -106,6 +145,7 @@ class AnomalyTransform(tio.Transform):
         seed: Optional[int] = None,
         fixed: Sequence = ("background", "Head", "Skull"),
         dura_contact_mm: float = 5.0,
+        work_spacing_mm: float = 1.0,
         device: Optional[str] = None,
         **kwargs,
     ):
@@ -118,6 +158,7 @@ class AnomalyTransform(tio.Transform):
         self.seed = seed
         self.fixed = list(fixed)
         self.dura_contact_mm = dura_contact_mm
+        self.work_spacing_mm = work_spacing_mm
         self.device = default_device(device)
 
     # ------------------------------------------------------------------ helpers
@@ -129,7 +170,8 @@ class AnomalyTransform(tio.Transform):
     def fixed_mask(self, lab: torch.Tensor, spacing) -> torch.Tensor:
         m = self.table.mask(lab, self.fixed)
         if self.dura_contact_mm > 0:
-            m = m | near_contact(lab, self.table.ids("Dura"), self.table.ids("Skull"), self.dura_contact_mm, spacing)
+            m = m | near_contact(lab, self.table.ids("Dura"), self.table.ids("Skull"), self.dura_contact_mm,
+                                 spacing).to(m.device)
         return m
 
     def pick_point(self, mask: torch.Tensor, gen: torch.Generator) -> Tuple[int, int, int]:
@@ -151,10 +193,19 @@ class AnomalyTransform(tio.Transform):
         spacing = tuple(float(s) for s in img.spacing)
         grid = WarpGrid(lab.shape, spacing, field_spacing_mm=self.field_spacing_mm, device=self.device)
         state = DeferredState(base=lab, grid=grid)
+        f = max(1, int(round(self.work_spacing_mm / min(spacing)))) if self.work_spacing_mm else 1
+        ws = WorkState(state, f)
+        lab_w = lab[ws.c::f, ws.c::f, ws.c::f].contiguous().to(self.device) if f > 1 else lab
+        spacing_w = tuple(sp * f for sp in spacing)
         gen = self.generator()
         params: Dict = {}
         groups: List[Dict] = []
-        self.generate(state, lab, spacing, gen, params, groups)
+        self.generate(ws, lab_w, spacing_w, gen, params, groups)
+        if f > 1:  # centres reported in full-resolution voxels
+            for p in [params] + list(params.get("instances", [])):
+                if "center_vox" in p:
+                    p["center_vox"] = ws.to_full(p["center_vox"])
+            params["work_factor"] = f
         labels, healthy = state.flush(mode=self.flush_interpolation)
         img.set_data(labels[None].to(img.data.dtype))
         subject["__label_without_lesion"] = tio.LabelMap(tensor=healthy[None], affine=img.affine)

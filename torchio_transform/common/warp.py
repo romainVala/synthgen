@@ -388,13 +388,18 @@ def finalize(
 # ---------------------------------------------------------------------------
 # application to full-resolution volumes (slab by slab)
 # ---------------------------------------------------------------------------
-def _full_sampling_coords(d: Optional[torch.Tensor], grid: WarpGrid, z0: int, z1: int) -> torch.Tensor:
-    """Full-resolution source coordinates x + D(x) (voxels) for rows z0:z1, (3,dz,H,W)."""
+def _full_sampling_coords(d: Optional[torch.Tensor], grid: WarpGrid, z0: int, z1: int,
+                          y0: int = 0, y1: Optional[int] = None, x0: int = 0, x1: Optional[int] = None,
+                          step: int = 1) -> torch.Tensor:
+    """Full-resolution source coordinates x + D(x) (voxels) for the block z0:z1, y0:y1, x0:x1
+    (default: whole rows), (3,dz,dy,dx). Only the block is computed (0.25 mm volumes)."""
     S = grid.full_shape
     dev = grid.device
-    zi = torch.arange(z0, z1, device=dev, dtype=torch.float32)
-    yi = torch.arange(S[1], device=dev, dtype=torch.float32)
-    xi = torch.arange(S[2], device=dev, dtype=torch.float32)
+    y1 = S[1] if y1 is None else y1
+    x1 = S[2] if x1 is None else x1
+    zi = torch.arange(z0, z1, step, device=dev, dtype=torch.float32)
+    yi = torch.arange(y0, y1, step, device=dev, dtype=torch.float32)
+    xi = torch.arange(x0, x1, step, device=dev, dtype=torch.float32)
     zz, yy, xx = torch.meshgrid(zi, yi, xi, indexing="ij")
     coords = torch.stack([zz, yy, xx])
     if d is None:
