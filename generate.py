@@ -31,6 +31,8 @@ from transforms_class.RandomPerlinIntensity import RandomPerlinIntensity
 from transforms_class.GraphContrastLabelsToImage import GraphContrastLabelsToImage
 from transforms_class.contrast_graph import contrast_qc, to_discrete
 from transforms_class.transformPipeline import TransformPipeline
+from torchio_transform.common.anomaly import AnomalyTransform
+from torchio_transform.synthmri import ANOMALY_TRANSFORMS
 from utils.json import ArrayTensorJSONEncoder
 from utils.logger import BLUE, GREEN, RESET, RED, configure_logging
 from utils.file import get_parent_path, get_directories, get_files
@@ -189,6 +191,9 @@ def parse_bool(val, default='False'):
 # Configs
 # -----------------------------------------------------------------------------
 
+_DEFAULT_LABELS_CSV: Optional[str] = None  # labels_csv of the dataset being loaded (for the anomaly transforms)
+
+
 def resolve_repo_path(path: str) -> str:
     """Absolute paths are kept; relative ones are relative to the code base (directory of generate.py)."""
     path = path.strip()
@@ -276,6 +281,9 @@ def load_config(
     
     logger.info("Loading configuration from %s%s%s", BLUE, config_file, RESET)
     cfgp.read(config_file)
+    global _DEFAULT_LABELS_CSV
+    if cfgp.has_section(f"label_set.dataset{label_set_num}"):
+        _DEFAULT_LABELS_CSV = resolve_repo_path(cfgp[f"label_set.dataset{label_set_num}"]["labels_csv"])
 
     # Transforms config
     transforms = {}
@@ -723,14 +731,22 @@ def parse_transform(defn: Union[Dict, List]) -> tio.Transform:
     if isinstance(defn, list):
         return TransformPipeline([parse_transform(d) for d in defn])
 
-    # Resolve class
-    try:
+    # Resolve class: torchio, then the new anomaly transforms (torchio_transform), then transforms_class
+    if hasattr(tio.transforms, defn["name"]):
         cls = getattr(tio.transforms, defn["name"])
-    except AttributeError:
+    elif defn["name"] in ANOMALY_TRANSFORMS:
+        cls = ANOMALY_TRANSFORMS[defn["name"]]
+    else:
         cls = getattr(tf, defn["name"])
 
     name = defn["name"]
     attrs = defn.get("attributes", {}).copy()
+    # anomaly transforms need the label table: default = the labels_csv of the dataset
+    if isinstance(cls, type) and issubclass(cls, AnomalyTransform):
+        if "labels_csv" in attrs:
+            attrs["labels_csv"] = resolve_repo_path(attrs["labels_csv"])
+        elif _DEFAULT_LABELS_CSV is not None:
+            attrs["labels_csv"] = _DEFAULT_LABELS_CSV
 
     # Extract transforms
     children = None
@@ -1626,6 +1642,12 @@ def generate_one_subject(
             out_label,
             RESET,
         )
+        if "__label_without_lesion" in subject_spatial:  # healthy tissue in the same (deformed) geometry
+            out_noles = build_output_path(output_dir, output_name, "LabNoLes", subject_spatial["suffix"], "test")
+            subject_spatial["__label_without_lesion"].save(out_noles)
+            logger.info("%s==> Save%s healthy label %s%s%s", GREEN, RESET, BLUE, out_noles, RESET)
+        if "anomaly_params" in subject_anomalies:
+            logger.info("Anomaly params: %s", subject_anomalies["anomaly_params"])
         return subject_anomalies
 
     logger.info("%s==>%s Starting %sDownsampling%s transforms", GREEN, RESET, BLUE, RESET)

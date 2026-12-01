@@ -1,0 +1,12 @@
+{
+ "train_transforms": [
+  {
+   "name": "WMHyperintensities",
+   "attributes": {
+    "p": 1,
+    "type": "all"
+   }
+  }
+ ],
+ "val_transforms": []
+}

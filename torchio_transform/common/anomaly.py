@@ -159,6 +159,9 @@ class AnomalyTransform(tio.Transform):
         img.set_data(labels[None].to(img.data.dtype))
         subject["__label_without_lesion"] = tio.LabelMap(tensor=healthy[None], affine=img.affine)
         subject["anomaly_groups"] = subject.get("anomaly_groups", []) + groups
+        # compatibility with the generate.py pipeline (anomaly maps, contrast)
+        vals = sorted({int(v) for g in subject["anomaly_groups"] for v in g.get("labels", {})})
+        subject["lesion_label_values"] = vals
         subject["anomaly_params"] = subject.get("anomaly_params", []) + [{"transform": type(self).__name__, **params}]
         if state.displacement is not None:
             params.update({k: round(v, 3) for k, v in field_stats(state.displacement, grid).items()})

@@ -1,0 +1,54 @@
+{
+ "train_transforms": [
+  {
+   "name": "OneOf",
+   "attributes": {
+    "p": 1
+   },
+   "transforms": [
+    {
+     "name": "PushingAnomaly",
+     "attributes": {
+      "p": 1,
+      "type": "all"
+     }
+    },
+    {
+     "name": "PushingAnomaly",
+     "attributes": {
+      "p": 1,
+      "type": "cyst"
+     }
+    },
+    {
+     "name": "MSLesions",
+     "attributes": {
+      "p": 1,
+      "type": "all"
+     }
+    },
+    {
+     "name": "PeriventricularLesions",
+     "attributes": {
+      "p": 1
+     }
+    },
+    {
+     "name": "StrokeLesion",
+     "attributes": {
+      "p": 1,
+      "type": "all"
+     }
+    },
+    {
+     "name": "WMHyperintensities",
+     "attributes": {
+      "p": 1,
+      "type": "all"
+     }
+    }
+   ]
+  }
+ ],
+ "val_transforms": []
+}
