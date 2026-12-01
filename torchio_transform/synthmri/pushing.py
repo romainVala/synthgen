@@ -82,7 +82,8 @@ TYPE_PRESETS = {
     "oligodendroglioma": {
         "target": "juxtacortical", "depth_groups": (),
         "radius_mm": (8.0, 25.0), "n_foci": (1, 1), "shape_modes": {"grf_blob": 1.0},
-        "ring_proba": 0.4, "ring_mm": (1.0, 3.0), "ring_modulation": 0.8, "necrosis_proba": 0.1,
+        "ring_proba": 0.4, "ring_mm": (1.0, 3.0), "ring_modulation": 0.8,
+        "necrosis_proba": 0.0,  # calcifications use the necrosis label: punctate spots only
         "calcification_proba": 0.8, "calcification_frac": (0.02, 0.08),
         "edema_proba": 0.3, "edema_mm": (2.0, 5.0), "edema_extra_proba": 0.8,
         "mass_effect_frac": (0.1, 0.3), "infiltrating_proba": 0.4,
