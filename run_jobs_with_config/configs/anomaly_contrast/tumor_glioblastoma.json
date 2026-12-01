@@ -1,0 +1,6 @@
+{
+ "train_transforms": [
+  {"name": "PushingAnomaly", "attributes": {"p": 1, "type": "glioblastoma"}}
+ ],
+ "val_transforms": []
+}

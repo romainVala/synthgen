@@ -1,0 +1,11 @@
+{
+ "train_transforms": [
+  {
+   "name": "PeriventricularLesions",
+   "attributes": {
+    "p": 1
+   }
+  }
+ ],
+ "val_transforms": []
+}

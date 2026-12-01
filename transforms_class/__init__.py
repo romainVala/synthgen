@@ -14,6 +14,7 @@ from .ZoomCenterTransform import ZoomCenterTransform
 from .RandomRotatedBox import RandomRotatedBox
 from .RandomPerlinIntensity import RandomPerlinIntensity
 from .GraphContrastLabelsToImage import GraphContrastLabelsToImage
+from .AnomalyContrastLabelsToImage import AnomalyContrastLabelsToImage
 
 __all__ = [
     "AnomalyLabelTransform",
@@ -31,4 +32,5 @@ __all__ = [
     "RandomRotatedBox",
     "RandomPerlinIntensity",
     "GraphContrastLabelsToImage",
+    "AnomalyContrastLabelsToImage",
 ]

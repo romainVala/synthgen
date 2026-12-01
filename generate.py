@@ -4,6 +4,7 @@ import configparser
 import re
 from distutils.util import strtobool
 import csv
+import json
 import logging
 import os
 import os.path as op
@@ -29,8 +30,11 @@ from transforms_class import (
 from transforms_class import RandomMorphologyTransform, RandomLabelsToImageConstraint, LabelTransform
 from transforms_class.RandomPerlinIntensity import RandomPerlinIntensity
 from transforms_class.GraphContrastLabelsToImage import GraphContrastLabelsToImage
+from transforms_class.AnomalyContrastLabelsToImage import AnomalyContrastLabelsToImage
 from transforms_class.contrast_graph import contrast_qc, to_discrete
 from transforms_class.transformPipeline import TransformPipeline
+from torchio_transform.common.anomaly import AnomalyTransform
+from torchio_transform.synthmri import ANOMALY_TRANSFORMS
 from utils.json import ArrayTensorJSONEncoder
 from utils.logger import BLUE, GREEN, RESET, RED, configure_logging
 from utils.file import get_parent_path, get_directories, get_files
@@ -164,6 +168,12 @@ def parse_args() -> argparse.Namespace:
         help="If set, only return the number of subjects in the dataset",
         action="store_true",
     )
+    parser.add_argument(
+        "--seed",
+        help="seed of the python / numpy / torch random generators (reproducible runs)",
+        type=int,
+        default=None,
+    )
     return parser.parse_args()
 
 def parse_bool(val, default='False'):
@@ -188,6 +198,17 @@ def parse_bool(val, default='False'):
 # -----------------------------------------------------------------------------
 # Configs
 # -----------------------------------------------------------------------------
+
+_DEFAULT_LABELS_CSV: Optional[str] = None  # labels_csv of the dataset being loaded (for the anomaly transforms)
+
+
+def resolve_repo_path(path: str) -> str:
+    """Absolute paths are kept; relative ones are relative to the code base (directory of generate.py)."""
+    path = path.strip()
+    if os.path.isabs(path):
+        return path
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), path)
+
 
 def parse_config_list(raw: str) -> List[str]:
     """
@@ -268,6 +289,9 @@ def load_config(
     
     logger.info("Loading configuration from %s%s%s", BLUE, config_file, RESET)
     cfgp.read(config_file)
+    global _DEFAULT_LABELS_CSV
+    if cfgp.has_section(f"label_set.dataset{label_set_num}"):
+        _DEFAULT_LABELS_CSV = resolve_repo_path(cfgp[f"label_set.dataset{label_set_num}"]["labels_csv"])
 
     # Transforms config
     transforms = {}
@@ -297,7 +321,8 @@ def load_config(
     transforms["preprocessing"] = get_transform_from_json(model_config["preprocessing"])
     
     res_model_config = {
-        "labels_csv": model_config["labels_csv"],
+        # relative paths (e.g. labels/RL_All_label_remap.csv) are taken from the code base
+        "labels_csv": resolve_repo_path(model_config["labels_csv"]),
         "subject_dir": model_config["subject_dir"],
         "do_erode": model_config["do_erode"],
         "label_set_name": model_config["label_set_name"],
@@ -714,14 +739,22 @@ def parse_transform(defn: Union[Dict, List]) -> tio.Transform:
     if isinstance(defn, list):
         return TransformPipeline([parse_transform(d) for d in defn])
 
-    # Resolve class
-    try:
+    # Resolve class: torchio, then the new anomaly transforms (torchio_transform), then transforms_class
+    if hasattr(tio.transforms, defn["name"]):
         cls = getattr(tio.transforms, defn["name"])
-    except AttributeError:
+    elif defn["name"] in ANOMALY_TRANSFORMS:
+        cls = ANOMALY_TRANSFORMS[defn["name"]]
+    else:
         cls = getattr(tf, defn["name"])
 
     name = defn["name"]
     attrs = defn.get("attributes", {}).copy()
+    # anomaly transforms need the label table: default = the labels_csv of the dataset
+    if isinstance(cls, type) and issubclass(cls, AnomalyTransform):
+        if "labels_csv" in attrs:
+            attrs["labels_csv"] = resolve_repo_path(attrs["labels_csv"])
+        elif _DEFAULT_LABELS_CSV is not None:
+            attrs["labels_csv"] = _DEFAULT_LABELS_CSV
 
     # Extract transforms
     children = None
@@ -927,6 +960,20 @@ def resolve_transform_anatomies(
         transform.resolve_anatomy(label_name_to_value)
 
     return transform
+
+def anomaly_lesions_synth(anomaly_groups: List[Dict], label_name_to_value: Dict[str, int],
+                          synth_map: Optional[Dict[int, int]]) -> List[Dict]:
+    """anomaly_groups (label values) -> [{"type", "subtype", "labels": {synth value: label name}}]."""
+    value_to_name = {int(v): k for k, v in label_name_to_value.items()}
+    out = []
+    for g in anomaly_groups:
+        labels = {}
+        for v in g.get("labels", {}):
+            sv = int(synth_map.get(int(v), int(v))) if synth_map else int(v)
+            labels[sv] = value_to_name.get(int(v), str(v))
+        out.append({"type": g.get("type"), "subtype": g.get("subtype", g.get("type")), "labels": labels})
+    return out
+
 
 def reduce_resolution(
     target_map: Dict[int, int],
@@ -1333,7 +1380,7 @@ def log_contrast_qc(subject_img: tio.Subject, band: int = 3) -> List[dict]:
 def lab2img_postprocessed_qc(subject_down: tio.Subject, transforms: Dict[str, tio.Transform]) -> tio.Subject:
     """lab2img + intensity, then contrast QC; optional re-draw if a pair is below qc_min_cnr."""
     t = transforms["label_to_image"].transforms[0]
-    if not isinstance(t, GraphContrastLabelsToImage) or not t.qc:
+    if not isinstance(t, (GraphContrastLabelsToImage, AnomalyContrastLabelsToImage)) or not t.qc:
         return lab2img_postprocessed(subject_down, transforms, None)
     for attempt in range(t.qc_max_retry + 1):
         subject_img = lab2img_postprocessed(subject_down, transforms, None)
@@ -1617,6 +1664,12 @@ def generate_one_subject(
             out_label,
             RESET,
         )
+        if "__label_without_lesion" in subject_spatial:  # healthy tissue in the same (deformed) geometry
+            out_noles = build_output_path(output_dir, output_name, "LabNoLes", subject_spatial["suffix"], "test")
+            subject_spatial["__label_without_lesion"].save(out_noles)
+            logger.info("%s==> Save%s healthy label %s%s%s", GREEN, RESET, BLUE, out_noles, RESET)
+        if "anomaly_params" in subject_anomalies:
+            logger.info("Anomaly params: %s", subject_anomalies["anomaly_params"])
         return subject_anomalies
 
     logger.info("%s==>%s Starting %sDownsampling%s transforms", GREEN, RESET, BLUE, RESET)
@@ -1652,6 +1705,11 @@ def generate_one_subject(
             # anomaly labels in synth values, used by GraphContrastLabelsToImage
             subject_down["anomaly_synth_labels"] = sorted(
                 {int(synth_map.get(int(v), int(v))) for v in subject_spatial["lesion_label_values"]})
+        if "anomaly_groups" in subject_spatial:
+            # one entry per lesion, labels in synth values with their name (role), used by
+            # AnomalyContrastLabelsToImage (host tissue + same-lesion contrast)
+            subject_down["anomaly_lesions"] = anomaly_lesions_synth(
+                subject_spatial["anomaly_groups"], label_name_to_value, synth_map)
 
         full_history["downsampling"] = {
             "history": subject_down.history,
@@ -1700,6 +1758,14 @@ def generate_one_subject(
 
             subject_img.synth_mri.save(out_image)
             logger.info("%s==> Save%s synth_mri %s%s%s", GREEN, RESET, BLUE, out_image, RESET)
+            if subject_img.get("contrast_info") is not None:
+                # intensities drawn per class, hosts, contrasted pairs and gaps (QC / planches)
+                info_path = out_image.replace("Sim-P", "ContrastInfo-P").replace(".nii.gz", ".json")
+                info = dict(subject_img["contrast_info"])
+                if "contrast_qc" in subject_img:
+                    info["qc_pairs"] = subject_img["contrast_qc"].get("pairs")
+                with open(info_path, "w") as f:
+                    json.dump(info, f, indent=1, cls=ArrayTensorJSONEncoder)
 
 def _is_empty_or_missing(path: str) -> bool:
     return (not os.path.exists(path)) or os.path.getsize(path) == 0
@@ -1950,6 +2016,11 @@ def main(args: argparse.Namespace):
         Command-line arguments.
 
     """
+    if getattr(args, "seed", None) is not None:
+        import random
+        random.seed(args.seed)
+        np.random.seed(args.seed)
+        torch.manual_seed(args.seed)
     # Get configuration
     config = load_config(args.outputdir, args.dataset, args.anomaly_type, args.config_filename)
     nb_example_per_subject = args.nb_gen

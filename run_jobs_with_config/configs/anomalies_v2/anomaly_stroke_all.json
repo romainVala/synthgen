@@ -1,0 +1,12 @@
+{
+ "train_transforms": [
+  {
+   "name": "StrokeLesion",
+   "attributes": {
+    "p": 1,
+    "type": "all"
+   }
+  }
+ ],
+ "val_transforms": []
+}
