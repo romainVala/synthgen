@@ -196,7 +196,22 @@ class AnomalyTransform(tio.Transform):
         lab = img.data[0].to(torch.int16)
         spacing = tuple(float(s) for s in img.spacing)
         grid = WarpGrid(lab.shape, spacing, field_spacing_mm=self.field_spacing_mm, device=self.device)
-        state = DeferredState(base=lab, grid=grid)
+        if "__label_without_lesion" in subject:
+            # chained anomaly transforms: restart from the healthy tissue of the previous one;
+            # its anomalies become a layer, moved by our deformations, painted under ours
+            healthy0 = subject["__label_without_lesion"].data[0].to(torch.int16)
+            state = DeferredState(base=healthy0, grid=grid)
+            diff = lab != healthy0
+            if diff.any():
+                idx = torch.nonzero(diff.any(2).any(1)).flatten(), torch.nonzero(diff.any(2).any(0)).flatten(), \
+                    torch.nonzero(diff.any(1).any(0)).flatten()
+                lo = [int(i.min()) for i in idx]
+                hi = [int(i.max()) + 1 for i in idx]
+                box = tuple(slice(l, h) for l, h in zip(lo, hi))
+                prev = torch.where(diff[box], lab[box], torch.zeros_like(lab[box]))
+                state.add_layer(Layer(values=prev, offset=tuple(lo), name="previous_anomalies"))
+        else:
+            state = DeferredState(base=lab, grid=grid)
         f = max(1, int(round(self.work_spacing_mm / min(spacing)))) if self.work_spacing_mm else 1
         ws = WorkState(state, f)
         lab_w = lab[ws.c::f, ws.c::f, ws.c::f].contiguous().to(self.device) if f > 1 else lab

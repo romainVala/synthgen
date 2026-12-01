@@ -1,0 +1,26 @@
+{
+ "train_transforms": [
+  {
+   "name": "PushingAnomaly",
+   "attributes": {
+    "p": 1,
+    "type": "all"
+   }
+  },
+  {
+   "name": "MSLesions",
+   "attributes": {
+    "p": 0.5,
+    "type": "all"
+   }
+  },
+  {
+   "name": "PushingAnomaly",
+   "attributes": {
+    "p": 0.5,
+    "type": "cyst"
+   }
+  }
+ ],
+ "val_transforms": []
+}
