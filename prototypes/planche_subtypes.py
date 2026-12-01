@@ -46,6 +46,7 @@ H = 45
 types = ALL_TUMORS + ["cyst"]
 log = [f"command: {' '.join(sys.argv)}", f"subject: {args.subject}", "sub-type presets: TYPE_PRESETS in pushing.py",
        f"{args.rows} draws per sub-type, seeds {args.seed}..", ""]
+vols = {}
 for k in range(0, len(types), args.per_image):
     chunk = types[k:k + args.per_image]
     rows = []
@@ -57,6 +58,7 @@ for k in range(0, len(types), args.per_image):
             p = tr.last_params
             c = p.get("center_vox")
             rows.append((t, res, c))
+            vols.setdefault(t, [base]).append(res)
             log.append(f"[{t} #{i}] seed {args.seed + i} params: {p}")
     fig, axs = plt.subplots(len(rows), 5, figsize=(17, 3.4 * len(rows)))
     for r, (t, res, c) in enumerate(rows):
@@ -79,4 +81,6 @@ for k in range(0, len(types), args.per_image):
     fig.savefig(os.path.join(args.out, f"sous_types_{k // args.per_image + 1}.png"), dpi=70)
     plt.close(fig)
     print("done", chunk)
+for t, v in vols.items():  # 4D NIfTI per sub-type: original + draws
+    nib.save(nib.Nifti1Image(np.stack(v, -1), img.affine), os.path.join(args.out, f"{t}_4d.nii.gz"))
 open(os.path.join(args.out, "params.txt"), "w").write("\n".join(log) + "\n")
