@@ -228,12 +228,14 @@ class PushingAnomaly(AnomalyTransform):
                                                 if k in ("labels_csv", "groups", "groups_file", "label_key",
                                                          "field_spacing_mm", "flush_interpolation", "seed",
                                                          "fixed", "dura_contact_mm", "device", "p")})
+            self.args_names = ["labels_csv", "type"]
             return
         if type not in TYPE_PRESETS:
             raise ValueError(f"PushingAnomaly: unknown type {type!r}, expected one of {list(TYPE_PRESETS)} or 'all'")
         self.sub = None
         self.type = type
         self._init(**{**TYPE_PRESETS[type], **kwargs})
+        self.args_names = ["labels_csv", "type"]
 
     def _init(
         self,

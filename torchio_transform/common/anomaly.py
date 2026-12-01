@@ -61,12 +61,14 @@ def preset_init(obj, cls, type, kwargs) -> bool:
         obj.sub = [cls(type=t, **kwargs) for t in type]
         obj.type = list(type)
         AnomalyTransform.__init__(obj, **{k: v for k, v in kwargs.items() if k in BASE_KWARGS})
+        obj.args_names = ["labels_csv", "type"]
         return True
     if type not in cls.TYPE_PRESETS:
         raise ValueError(f"{cls.__name__}: unknown type {type!r}, expected one of {list(cls.TYPE_PRESETS)} or 'all'")
     obj.sub = None
     obj.type = type
     obj._init(**{**cls.TYPE_PRESETS[type], **kwargs})
+    obj.args_names = ["labels_csv", "type"]
     return False
 
 
@@ -159,6 +161,8 @@ class AnomalyTransform(tio.Transform):
         self.fixed = list(fixed)
         self.dura_contact_mm = dura_contact_mm
         self.work_spacing_mm = work_spacing_mm
+        # torchio rebuilds transforms from their history with these arguments
+        self.args_names = ["labels_csv"]
         self.device = default_device(device)
 
     # ------------------------------------------------------------------ helpers
