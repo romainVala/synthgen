@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from ..common.anomaly import AnomalyTransform, draw_int
+from ..common.anomaly import AnomalyTransform, dispatch_generate, preset_init, draw_int
 from .ms import MS_GROUPS, MSLesions
 from .periventricular import PV_GROUPS, PeriventricularLesions
 
@@ -44,7 +44,18 @@ class WMHyperintensities(AnomalyTransform):
     lesion_label : output label (default the MS label).
     """
 
-    def __init__(self, fazekas_pv=(1, 3), fazekas_deep=None, pv_by_grade: Optional[Dict] = None,
+    TYPE_PRESETS = {
+        "mixed": {},
+        "fazekas1": {"fazekas_pv": 1, "fazekas_deep": (0, 1)},
+        "fazekas2": {"fazekas_pv": 2, "fazekas_deep": (1, 2)},
+        "fazekas3": {"fazekas_pv": 3, "fazekas_deep": (2, 3)},
+    }
+    ALL_TYPES = ["fazekas1", "fazekas2", "fazekas3"]
+
+    def __init__(self, type="mixed", **kwargs):
+        preset_init(self, WMHyperintensities, type, kwargs)
+
+    def _init(self, fazekas_pv=(1, 3), fazekas_deep=None, pv_by_grade: Optional[Dict] = None,
                  deep_by_grade: Optional[Dict] = None, lesion_label: str = "Lesion_MS_WM",
                  groups: Optional[Dict] = None, **kwargs):
         super().__init__(groups={**MS_GROUPS, **PV_GROUPS, **(groups or {})}, **kwargs)
@@ -55,6 +66,9 @@ class WMHyperintensities(AnomalyTransform):
         self._common = {"labels_csv": self.labels_csv, "device": str(self.device), "lesion_label": lesion_label}
 
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
+        if dispatch_generate(self, state, lab, spacing, gen, params, groups):
+            return
+        params.setdefault("type", self.type)
         g_pv = draw_int(self.fazekas_pv, gen)
         if self.fazekas_deep is None:
             g_d = min(3, max(0, g_pv + int(draw_int((-1, 1), gen))))

@@ -24,14 +24,23 @@ from typing import Dict, List, Optional
 
 import torch
 
-from ..common.anomaly import AnomalyTransform, bernoulli, draw_range
+from ..common.anomaly import AnomalyTransform, dispatch_generate, preset_init, bernoulli, draw_range
 from ..common.deferred import Layer
 from ..common.fields import distance_to_capped, gaussian_blur, gaussian_random_field, mm_to_vox
 from ..common.shapes import draw_shape, inner_distance, offsets_mm
 from ..common.warp import anchored_velocity, finalize, fixed_region_weight
 from .ms import HOST_GROUPS, MS_GROUPS
 
+_ACA = ["*medial_frontal_cortex", "*sup_frontal_gyrus_medial_segment", "*precentral_gyrus_medial_segment",
+        "*postcentral_gyrus_medial_segment", "*supplementary_motor_cortex", "*anterior_cingulate_gyrus",
+        "*middle_cingulate_gyrus", "*gyrus_rectus", "*subcallosal_area", "*precuneus", "*medial_orbital_gyrus"]
+_PCA = ["*calcarine_cortex", "*cuneus", "*lingual_gyrus", "*occipital_gyrus", "*occipital_pole",
+        "*occipital_fusiform_gyrus", "*_fusiform_gyrus", "*inf_temporal_gyrus", "*parahippocampal_gyrus",
+        "*posterior_cingulate_gyrus", "*entorhinal_area"]
 STROKE_GROUPS = {
+    "ACA": {"union": [{"region": ["GM"], "names": _ACA}]},
+    "PCA": {"union": [{"region": ["GM"], "names": _PCA}]},
+    "MCA": {"minus": ["GM", "ACA", "PCA"]},
     "Perforator": {"union": ["Thal", "deep_nuclei", {"names": ["*pons*", "*pontine*"]}]},
     "Cerebrum": {"union": ["WM_cerebral", "GM", "Thal", "deep_nuclei", "MTL"]},
 }
@@ -45,6 +54,7 @@ class StrokeLesion(AnomalyTransform):
     modes : geometry -> weight.
     lacune_radius_mm : lacune radius.
     wedge_half_angle_deg / wedge_reach_mm : cone half angle, apex-cortex distance.
+    territories : vascular territory of the wedge target (ACA / MCA / PCA, by GM label names), weights.
     column_length_mm / column_aspect : cylinder length, length / diameter.
     keep_frac : fraction of the shape support kept by the GRF gate (GRF size = length / 4).
     chronic_proba : probability of the chronic stage (cavity + gliosis + ex vacuo).
@@ -55,15 +65,27 @@ class StrokeLesion(AnomalyTransform):
         codes the cavity as CSF (R_CSF / L_CSF according to the side of the lesion).
     """
 
-    def __init__(
+    TYPE_PRESETS = {
+        "mixed": {},
+        "lacunar": {"modes": {"lacune": 1.0}},
+        "territorial": {"modes": {"wedge": 1.0}},
+        "watershed": {"modes": {"column": 1.0}},
+    }
+    ALL_TYPES = ["lacunar", "territorial", "watershed"]
+
+    def __init__(self, type="mixed", **kwargs):
+        preset_init(self, StrokeLesion, type, kwargs)
+
+    def _init(
         self,
         modes: Optional[Dict[str, float]] = None,
-        lacune_radius_mm=(1.5, 7.5),
+        lacune_radius_mm=(2.0, 7.5),
         wedge_half_angle_deg=(15.0, 40.0),
         wedge_reach_mm=(30.0, 65.0),
         column_length_mm=(15.0, 45.0),
         column_aspect=(1.5, 6.0),
         keep_frac=(0.75, 1.0),
+        territories: Optional[Dict[str, float]] = None,
         chronic_proba: float = 0.5,
         gliosis_mm=(1.0, 3.0),
         ex_vacuo_frac=(0.1, 0.35),
@@ -79,6 +101,7 @@ class StrokeLesion(AnomalyTransform):
         self.wedge_half_angle_deg, self.wedge_reach_mm = wedge_half_angle_deg, wedge_reach_mm
         self.column_length_mm, self.column_aspect = column_length_mm, column_aspect
         self.keep_frac = keep_frac
+        self.territories = territories or {"ACA": 1.0, "MCA": 1.0, "PCA": 1.0}
         self.chronic_proba, self.gliosis_mm, self.ex_vacuo_frac = chronic_proba, gliosis_mm, ex_vacuo_frac
         self.core_v = self.table.value(core_label)
         self.gliosis_v = self.table.value(gliosis_label)
@@ -118,7 +141,15 @@ class StrokeLesion(AnomalyTransform):
         dv = distance_to_capped(T.mask(lab, "Lat_vent"), spacing, 12.0)
         apex = self.pick_point(wm & (dv <= 10.0), gen)
         reach = draw_range(self.wedge_reach_mm, gen)
-        gm = T.mask(lab, "GM")
+        # cortical target in a vascular territory (drawn by weight), same hemisphere as the apex
+        terr = list(self.territories)
+        tw = torch.tensor([float(self.territories[k]) for k in terr])
+        territory = terr[int(torch.multinomial(tw / tw.sum(), 1, generator=gen))]
+        side = T.names.get(int(lab[apex]), "")[:2]
+        gm = T.mask(lab, territory + ("_R" if side == "R_" else "_L" if side == "L_" else ""))
+        if not gm.any():
+            gm = T.mask(lab, "GM")
+        info["territory"] = territory
         idx = torch.nonzero(gm).float()
         d = ((idx - torch.tensor(apex, device=idx.device).float()) * torch.tensor(spacing, device=idx.device)).norm(dim=1)
         cand = idx[(d >= 0.8 * reach) & (d <= 1.2 * reach)]
@@ -172,6 +203,9 @@ class StrokeLesion(AnomalyTransform):
 
     # ---------------------------------------------------------------- main
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
+        if dispatch_generate(self, state, lab, spacing, gen, params, groups):
+            return
+        params.setdefault("type", self.type)
         dev = self.device
         T = self.table
         labd = lab.to(dev)
@@ -208,7 +242,9 @@ class StrokeLesion(AnomalyTransform):
         labels_hosts = {}
         hosts = [g for g in HOST_GROUPS if (m & T.mask(healthy, g)).any()]
         if chronic:
-            g_mm = draw_range(self.gliosis_mm, gen)
+            # gliosis rim, at most 0.3 x the equivalent radius (keeps a cavity in small lesions)
+            r_eq = (3 * float(m.sum()) * float(spacing[0] * spacing[1] * spacing[2]) / (4 * math.pi)) ** (1 / 3)
+            g_mm = max(min(draw_range(self.gliosis_mm, gen), 0.3 * r_eq), min(spacing))
             din = inner_distance(m, spacing).to(dev)
             rim = m & (din <= g_mm)
             cav = m & ~rim

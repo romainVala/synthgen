@@ -22,7 +22,7 @@ from typing import Dict, List, Optional
 
 import torch
 
-from ..common.anomaly import AnomalyTransform, draw_int, draw_range
+from ..common.anomaly import AnomalyTransform, dispatch_generate, preset_init, draw_int, draw_range
 from ..common.deferred import Layer
 from ..common.fields import distance_to_capped, gaussian_blur, mm_to_vox
 from ..common.shapes import _rand, _warp_crop, draw_shape, ellipsoid_level, random_rotation_matrix
@@ -65,7 +65,22 @@ class MSLesions(AnomalyTransform):
     lesion_label : output label name (one intensity for all MS lesions).
     """
 
-    def __init__(
+    TYPE_PRESETS = {
+        "classic": {},
+        "periventricular": {"sites": {"periventricular": 0.7, "callosal": 0.3}, "dawson_proba": 1.0,
+                            "n_lesions": (5, 20), "radius_mm": (1.5, 6.0)},
+        "juxtacortical_infratentorial": {"sites": {"juxtacortical": 0.5, "infratentorial": 0.4, "cortical": 0.1},
+                                         "n_lesions": (5, 15)},
+        "tumefactive": {"sites": {"deep_wm": 0.5, "periventricular": 0.5}, "n_lesions": (1, 3),
+                        "radius_mm": (8.0, 20.0), "dawson_proba": 0.0,
+                        "shape_modes": {"grf_blob": 0.6, "deformed_ellipsoid": 0.4}},
+    }
+    ALL_TYPES = ["classic", "periventricular", "juxtacortical_infratentorial", "tumefactive"]
+
+    def __init__(self, type="classic", **kwargs):
+        preset_init(self, MSLesions, type, kwargs)
+
+    def _init(
         self,
         n_lesions=(3, 20),
         radius_mm=(1.0, 6.0),
@@ -108,6 +123,9 @@ class MSLesions(AnomalyTransform):
         return masks, dv
 
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
+        if dispatch_generate(self, state, lab, spacing, gen, params, groups):
+            return
+        params.setdefault("type", self.type)
         dev = self.device
         T = self.table
         masks, dv = self.site_masks(lab, spacing)

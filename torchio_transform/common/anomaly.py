@@ -47,6 +47,39 @@ def bernoulli(p: float, gen: torch.Generator) -> bool:
     return float(torch.rand(1, generator=gen)) < p
 
 
+BASE_KWARGS = ("labels_csv", "groups", "groups_file", "label_key", "field_spacing_mm", "flush_interpolation",
+               "seed", "fixed", "dura_contact_mm", "device", "p", "include", "exclude")
+
+
+def preset_init(obj, cls, type, kwargs) -> bool:
+    """Sub-type presets: ``type`` = a key of ``cls.TYPE_PRESETS`` (explicit kwargs win), or
+    a list / ``"all"`` (= ``cls.ALL_TYPES``): one sub-type drawn uniformly at each call.
+    Returns True when ``obj`` is a dispatcher (its ``sub`` holds one instance per type)."""
+    if type == "all":
+        type = list(cls.ALL_TYPES)
+    if isinstance(type, (list, tuple)):
+        obj.sub = [cls(type=t, **kwargs) for t in type]
+        obj.type = list(type)
+        AnomalyTransform.__init__(obj, **{k: v for k, v in kwargs.items() if k in BASE_KWARGS})
+        return True
+    if type not in cls.TYPE_PRESETS:
+        raise ValueError(f"{cls.__name__}: unknown type {type!r}, expected one of {list(cls.TYPE_PRESETS)} or 'all'")
+    obj.sub = None
+    obj.type = type
+    obj._init(**{**cls.TYPE_PRESETS[type], **kwargs})
+    return False
+
+
+def dispatch_generate(obj, state, lab, spacing, gen, params, groups) -> bool:
+    """For a dispatcher, draw a sub-type and delegate; returns True when it did."""
+    if getattr(obj, "sub", None) is None:
+        return False
+    k = int(torch.randint(len(obj.sub), (1,), generator=gen))
+    obj.sub[k].generate(state, lab, spacing, gen, params, groups)
+    params.setdefault("type", obj.sub[k].type)
+    return True
+
+
 class AnomalyTransform(tio.Transform):
     """Common machinery; subclasses implement :meth:`generate`.
 
