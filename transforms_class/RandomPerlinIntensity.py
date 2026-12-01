@@ -91,7 +91,12 @@ class RandomPerlinIntensity(tio.IntensityTransform):
         
         gradient_mask_tensor = tio.RandomBlur(std=0.5)(tio.ScalarImage(tensor=gradient_mask_tensor.unsqueeze(0))).data.squeeze(0)
         # min max normalization of the gradient mask
-        gradient_mask_tensor = (gradient_mask_tensor - gradient_mask_tensor.min()) / (gradient_mask_tensor.max() - gradient_mask_tensor.min())
+        # (guard: a mask made of isolated voxels, e.g. punctate calcifications, gives a constant
+        # map -> 0/0 = NaN, which then spreads to the whole image through the rescaling)
+        g_range = gradient_mask_tensor.max() - gradient_mask_tensor.min()
+        if not torch.isfinite(g_range) or g_range < 1e-6:
+            return torch.ones_like(gradient_mask_tensor)
+        gradient_mask_tensor = (gradient_mask_tensor - gradient_mask_tensor.min()) / g_range
 
         return gradient_mask_tensor
 
