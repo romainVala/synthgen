@@ -64,17 +64,18 @@ for k in range(0, len(types), args.per_image):
         zoom = lambda sl, i0, i1: sl[max(0, i0 - H):i0 + H, max(0, i1 - H):i1 + H]
         views = [res[:, y, :], zoom(base[:, y, :], x, z), zoom(res[:, y, :], x, z), zoom(res[:, :, z], x, y),
                  zoom(res[x, :, :], y, z)]
+        first = r % args.rows == 0
         for j, (a, sl) in enumerate(zip(axs[r], views)):
             a.imshow(np.rot90(sl), cmap=cmap, vmin=0, vmax=nlab - 1, interpolation="nearest")
             a.axis("off")
-            if r == 0:
+            if r == 0 and j > 0:
                 a.set_title(["coronal entier", "original", "coronal", "axial", "sagittal"][j], fontsize=10)
-        axs[r, 0].text(-0.05, 0.5, NAMES_FR.get(t, t), transform=axs[r, 0].transAxes, rotation=90,
-                       ha="right", va="center", fontsize=12, fontweight="bold")
+        if first:  # sub-type name as a title line above its first row
+            axs[r, 0].set_title(NAMES_FR.get(t, t), loc="left", fontsize=13, fontweight="bold")
     present = sorted({int(v) for _, res, _ in rows for v in np.unique(res) if v >= 353})
     fig.legend(handles=[Patch(color=cmap(v / (nlab - 1)), label=names.get(v, str(v))) for v in present],
                loc="upper center", ncol=min(len(present), 6), fontsize=10)
-    fig.tight_layout(rect=(0.02, 0, 1, 0.97))
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
     fig.savefig(os.path.join(args.out, f"sous_types_{k // args.per_image + 1}.png"), dpi=70)
     plt.close(fig)
     print("done", chunk)
