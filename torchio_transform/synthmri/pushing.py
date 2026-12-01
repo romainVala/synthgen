@@ -593,4 +593,5 @@ class PushingAnomaly(AnomalyTransform):
         state.add_layer(Layer(values=lesion.cpu(), offset=tuple(lo), name=self.anomaly_name))
         params["volume_vox"] = int((lesion > 0).sum())
         params["type"] = self.type
-        groups.append({"type": self.anomaly_name, "labels": {int(k): v for k, v in labels_hosts.items()}})
+        groups.append({"type": self.anomaly_name, "subtype": self.type,
+                       "labels": {int(k): v for k, v in labels_hosts.items()}})

@@ -1,0 +1,42 @@
+{
+    "train_transforms":
+    [
+        {
+            "name": "AnomalyContrastLabelsToImage",
+            "attributes":
+            {
+                "label_key": "label",
+                "image_key": "synth_mri",
+                "default_mean": [0, 1],
+                "default_std" : [0.001, 0.01],
+                // minimal gap between an anomaly class and its host tissue / the other classes
+                // of its lesion, relative to the range of default_mean (drawn per subject,
+                // capped so that a solution always exists)
+                "min_gap": [0.15, 0.25],
+                // healthy tissues under less than this fraction of an anomaly are ignored (0: all hosts)
+                "host_min_fraction": 0.0,
+                // pairs that must be visible, per tumour sub-type (roles: core, enhancing, necrosis,
+                // calcification, edema; host = host tissues; * = every role of the lesion)
+                "pairs": {
+                    "default": [["*", "host"], ["*", "*"]],
+                    "glioblastoma": [["enhancing", "core"], ["enhancing", "necrosis"], ["necrosis", "core"],
+                                     ["enhancing", "edema"], ["core", "edema"], ["edema", "host"],
+                                     ["enhancing", "host"], ["core", "host"], ["calcification", "*"]],
+                    "metastasis":   [["enhancing", "core"], ["enhancing", "edema"], ["core", "edema"], ["necrosis", "enhancing"],
+                                     ["necrosis", "core"],
+                                     ["edema", "host"], ["enhancing", "host"], ["core", "host"]],
+                    // solid tumour: the whole mass is Tumor_enhancing
+                    "meningioma":   [["enhancing", "host"], ["core", "host"], ["edema", "host"],
+                                     ["enhancing", "edema"], ["calcification", "enhancing"],
+                                     ["necrosis", "enhancing"], ["enhancing", "core"]],
+                    "oligodendroglioma": [["calcification", "core"], ["calcification", "enhancing"],
+                                     ["core", "host"], ["enhancing", "core"], ["edema", "host"], ["core", "edema"]]
+                },
+                "apply_constraint": true,
+                "qc": true,
+                "qc_band": 3
+            }
+        }
+    ],
+    "val_transforms": []
+}
