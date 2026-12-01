@@ -113,26 +113,6 @@ class RandomPerlinIntensity(tio.IntensityTransform):
             if hasattr(self, anatomy_arg) and getattr(self, anatomy_arg) is not None:
                 current_value = getattr(self, anatomy_arg)
 
-                # Keep track of labels_for_edema mapping ONLY if instance is TumorTransform
-                if anatomy_arg == "labels_for_edema" and type(self).__name__ == "TumorTransform":
-                    if not hasattr(self, "original_edema_labels"):
-                        setattr(self, "original_edema_labels", {})
-
-                    original_dict = getattr(self, "original_edema_labels")
-                    
-                    # First time only: create keys with original items and resolve them
-                    if not original_dict and isinstance(current_value, list):
-                        for item in current_value:
-                            resolved = LabelTransform.resolve_value(item, name_map)
-                            original_dict[str(item)] = resolved
-                    
-                    # Not first time: resolve the existing values again
-                    elif original_dict:
-                        for key in original_dict.keys():
-                            current_resolved = original_dict[key]
-                            new_resolved = LabelTransform.resolve_value(current_resolved, name_map)
-                            original_dict[key] = new_resolved
-                
                 # Resolve the value
                 setattr(self, anatomy_arg, LabelTransform.resolve_value(
                     getattr(self, anatomy_arg), name_map

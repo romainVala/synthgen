@@ -81,48 +81,6 @@ class LabelTransform(tio.LabelTransform):
             if hasattr(self, anatomy_arg) and getattr(self, anatomy_arg) is not None:
                 current_value = getattr(self, anatomy_arg)
 
-                # Keep track of labels_for_edema mapping ONLY if instance is TumorTransform
-                if anatomy_arg == "labels_for_edema" and type(self).__name__ == "TumorTransform":
-                    if not hasattr(self, "original_edema_labels"):
-                        setattr(self, "original_edema_labels", {})
-
-                    original_dict = getattr(self, "original_edema_labels")
-
-                    # First time only: create keys with original items and resolve them
-                    if not original_dict and isinstance(current_value, list):
-                        for item in current_value:
-                            resolved = LabelTransform.resolve_value(item, name_map)
-                            original_dict[str(item)] = resolved
-                    if not original_dict and isinstance(current_value, dict):
-                        # first time call with (label_name_few_to_label_name_all name few to list name_to_value)
-                        #RRR change config from list to a dict to get a specify tissue contrast to edema label
-                        for kk,vv in current_value.items():
-                            resolved = LabelTransform.resolve_value(vv, name_map)
-                            original_dict[kk] = resolved
-                        newdic = {}
-                        # rr invert key/value to have edema (type) key and tissue reg as value
-                        for k,vlist in original_dict.items():
-                            for v in vlist:
-                                if v in newdic.keys():
-                                    newdic[v] += LabelTransform.resolve_value(k, name_map)
-                                else:
-                                    newdic[v] = LabelTransform.resolve_value(k, name_map)
-                        self.original_edema_labels = newdic
-
-                    # Not first time: resolve the existing values again
-                    # second call with label_name_to_value (to switch name to val)
-                    elif original_dict:
-                        #convert value
-                        for key in original_dict.keys():
-                            current_resolved = original_dict[key]
-                            new_resolved = LabelTransform.resolve_value(current_resolved, name_map)
-                            original_dict[key] = new_resolved
-                        #convert key
-                        newdic = {}
-                        for k,vlist in original_dict.items():
-                            newdic[LabelTransform.resolve_value(k, name_map)] = vlist
-                        self.original_edema_labels = newdic
-
                 # Resolve the value
                 setattr(self, anatomy_arg, LabelTransform.resolve_value(
                     getattr(self, anatomy_arg), name_map

@@ -10,3 +10,4 @@ coverage_html/
 *~
 *.swp
 test_data_synth
+video/
