@@ -59,7 +59,8 @@ _SMOOTH = {"deformed_ellipsoid": {"max_aspect": 1.3, "deform": 0.1, "irregularit
 
 #: With a random contrast per label (synth_col = label), only the geometry matters:
 #: the cyst of ``cystic_nodule`` uses the core label (homogeneous region + enhancing
-#: nodule) and the calcifications use the necrosis label (punctate spots).
+#: nodule). Calcifications keep their own label (Tumor_calcification): a tumour may
+#: have both necrosis and calcifications, which must not share one intensity.
 #: clinical sub-types (see the doc "Tumeurs cérébrales : sous-types cliniques"); the
 #: point is variability, not the real frequencies: draw them uniformly (type="all")
 TYPE_PRESETS = {
@@ -83,7 +84,7 @@ TYPE_PRESETS = {
         "target": "juxtacortical", "depth_groups": (),
         "radius_mm": (8.0, 25.0), "n_foci": (1, 1), "shape_modes": {"grf_blob": 1.0},
         "ring_proba": 0.4, "ring_mm": (1.0, 3.0), "ring_modulation": 0.8,
-        "necrosis_proba": 0.0,  # calcifications use the necrosis label: punctate spots only
+        "necrosis_proba": 0.0,
         "calcification_proba": 0.8, "calcification_frac": (0.02, 0.08),
         "edema_proba": 0.3, "edema_mm": (2.0, 5.0), "edema_extra_proba": 0.8,
         "mass_effect_frac": (0.1, 0.3), "infiltrating_proba": 0.4,
@@ -276,7 +277,7 @@ class PushingAnomaly(AnomalyTransform):
         calcification_proba: float = 0.0,
         calcification_frac=(0.02, 0.08),
         cyst_label="Tumor_core",
-        calcification_label="Tumor_necrosis",
+        calcification_label="Tumor_calcification",
         **kwargs,
     ):
         groups = {**MS_GROUPS, **PUSH_GROUPS, **(kwargs.pop("groups", None) or {})}
@@ -529,7 +530,7 @@ class PushingAnomaly(AnomalyTransform):
         if calc:  # punctate calcifications inside the tumour (voxel-size spots)
             cf = draw_range(self.calcification_frac, gen)
             g = grf(max(0.7, 0.7 * min(spacing)))
-            inside = core & (lesion != self.cyst_v if self.cyst_v is not None else core)
+            inside = core & (lesion != self.cyst_v) if cystic else core
             vals = g[inside]
             if vals.numel() > 10:
                 thr = float(torch.quantile(vals.float()[:2000000], 1 - cf))
