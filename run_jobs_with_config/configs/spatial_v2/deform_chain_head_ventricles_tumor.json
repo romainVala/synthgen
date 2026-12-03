@@ -1,0 +1,12 @@
+{
+ // amincissement tête + ventricules (une seule interpolation chacun), puis tumeur
+ "train_transforms": [
+  {"name": "DeformTissue", "attributes": {"p": 0.8, "type": "head_thinning"}},
+  {"name": "OneOf", "attributes": {"p": 0.8}, "transforms": [
+    {"name": "DeformTissue", "prob": 2, "attributes": {"p": 1, "type": "ventricles_push"}},
+    {"name": "DeformTissue", "prob": 1, "attributes": {"p": 1, "type": "ventricles_pull"}}
+  ]},
+  {"name": "PushingAnomaly", "attributes": {"p": 1, "type": "all"}}
+ ],
+ "val_transforms": []
+}

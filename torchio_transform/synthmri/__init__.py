@@ -4,6 +4,7 @@ from .ms import MSLesions
 from .periventricular import PeriventricularLesions
 from .stroke import StrokeLesion
 from .wmh import WMHyperintensities
+from .deform import DeformTissue
 
 ANOMALY_TRANSFORMS = {c.__name__: c for c in (PushingAnomaly, MSLesions, PeriventricularLesions,
-                                              StrokeLesion, WMHyperintensities)}
+                                              StrokeLesion, WMHyperintensities, DeformTissue)}
