@@ -231,11 +231,17 @@ def contrast_qc(image: torch.Tensor, labels: torch.Tensor, edges: Sequence[Edge]
         mi, mj = lab == i, lab == j
         if not mi.any() or not mj.any():
             continue
+        # work on the bounding box of the smaller label (+ band): fast on large volumes
+        small = mi if mi.sum() <= mj.sum() else mj
+        nz = np.nonzero(small)
+        box = tuple(slice(max(0, int(a.min()) - band - 1), int(a.max()) + band + 2) for a in nz)
+        mi, mj = mi[box], mj[box]
+        img_b = img[box]
         near_j = _dilate(mj, band) & ~_dilate(mj, gap)
         near_i = _dilate(mi, band) & ~_dilate(mi, gap)
-        si, sj = img[mi & near_j], img[mj & near_i]
+        si, sj = img_b[mi & near_j], img_b[mj & near_i]
         if si.size < min_voxels or sj.size < min_voxels:
-            si, sj = img[mi], img[mj]
+            si, sj = img_b[mi], img_b[mj]
         if si.size < 2 or sj.size < 2:
             continue
         medi, medj = float(np.median(si)), float(np.median(sj))

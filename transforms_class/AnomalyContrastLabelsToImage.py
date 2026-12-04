@@ -102,6 +102,8 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         info = {"lo": lo, "hi": hi, "anomaly_labels": anomaly, "apply_constraint": self.apply_constraint}
         if not anomaly or self.healthy_key not in subject:
             info["method"] = "no_anomaly"
+            info["means_all"] = {int(l): round(float(mu0[l]), 4) for l in labels}
+            info["stds_all"] = {int(l): round(float(stds[l]), 4) for l in labels}
             return mu0, stds, info
         lab = to_discrete(subject[self.discrete_key].data if self.discrete_key in subject
                           else subject[self.label_key].data)
@@ -133,6 +135,9 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
             "means": {int(l): round(mu[l], 4) for e in edges for l in e},
             "gaps_free": gaps(mu0, edges), "gaps": gaps(mu, edges),
             "moved": moved, "violations": [list(v) for v in violations],
+            # every tissue (final draw), for the metrics
+            "means_all": {int(l): round(float(mu[l]), 4) for l in labels},
+            "stds_all": {int(l): round(float(stds[l]), 4) for l in labels},
         })
         logger.info("%s[AnomalyContrast]%s delta=%.3f (drawn %.3f, cap %.3f) | %d pairs, %d free violations, "
                     "method=%s, moved %s", BLUE, RESET, delta_used, delta, cap, len(edges),
@@ -147,6 +152,26 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         label_map = subject[self.label_key].data
         labels = self._labels(label_map)
         mu, stds, info = self.compute_means(subject, labels)
+        if label_map.shape[0] > 1:
+            # partial volumes (float fractions, or uint8 counts with subject["pv_scale"]): rendered here
+            # channel by channel, same model as tio.LabelsToImage (sum_c w_c * N(mu_c, std_c)) without
+            # any full-size 4D float copy (0.5 mm from 0.25 mm labels)
+            scale = float(subject.get("pv_scale") or 1.0)
+            image = torch.zeros(label_map.shape[1:], dtype=torch.float32)
+            for c in labels:
+                if self.ignore_background and c == 0:
+                    continue
+                w = label_map[c]
+                m = w > 0
+                if not bool(m.any()):
+                    continue
+                wv = w[m].float() / scale
+                image[m] += wv * (torch.randn(wv.shape) * stds[c] + mu[c])
+            transformed = subject
+            transformed.add_image(tio.ScalarImage(tensor=image[None], affine=subject[self.label_key].affine),
+                                  self.image_key)
+            transformed["contrast_info"] = info
+            return transformed
         arguments = {
             "label_key": self.label_key,
             "mean": [mu[l] for l in labels],

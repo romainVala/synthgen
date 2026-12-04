@@ -114,6 +114,11 @@ class RandomPerlinIntensity(tio.IntensityTransform):
         logger.info(f"{BLUE}[RandomPerlinIntensity]{RESET} threshold = {BLUE}{threshold}{RESET}")
         logger.info(f"{BLUE}[RandomPerlinIntensity]{RESET} p_gradient = {BLUE}{p_gradient}{RESET}")
 
+        # drawn parameters (the history only keeps the ranges): used by the sample metrics
+        subject["applied_params"] = list(subject.get("applied_params", [])) + [{
+            "name": "RandomPerlinIntensity", "alpha": alpha, "threshold": threshold, "p_gradient": bool(p_gradient),
+            "labels": [int(l) for l in self.labels_to_target if (subject[self.label_image_name].data == l).any()],
+            "scale": self.scale, "octaves": self.octaves}]
         for image_name, image in self.get_images_dict(subject).items():
             if not isinstance(image, tio.ScalarImage):
                 continue

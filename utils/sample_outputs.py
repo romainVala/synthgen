@@ -1,0 +1,169 @@
+"""Outputs of one generated sample: pooled label maps and simple metrics.
+
+Files written by generate.py for a sample ``<name>``, all after the spatial transforms
+(``<res>`` = resolution of the pool: 05mm, 1mm ...):
+
+* ``HRLab_<name>``         full labels (with anomalies), native resolution
+* ``HRLabNoLes_<name>``    full labels of the healthy tissue (same geometry)
+* ``Lab<res>_<name>``      full labels pooled (majority vote)
+* ``LabNoLes<res>_<name>`` same for the healthy tissue
+* ``Tis<res>_<name>``      tissue labels (synth column, with anomalies), 3D, majority vote
+* ``Tis4D<res>_<name>``    tissue partial volumes (4D, one channel per tissue value), stored as
+  uint8 voxel counts with scl_slope = 1/p^3 (read back as exact fractions): input of the contrast,
+  to regenerate contrasts quickly
+* ``Sim<res>_<name>_Contrast<k>`` synthetic image
+* ``Info_<name>.json``     parameters + metrics of the sample; one row per (pool, contrast) in
+  ``metrics.csv`` of the output directory.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+from typing import Dict, Iterable, List, Optional
+
+import nibabel as nib
+import numpy as np
+import torch
+import torchio as tio
+
+
+def pool_mode(label: tio.LabelMap, pooling_size: int, ensure_multiple: Optional[int] = None,
+              affine_fn=None, slab: int = 16) -> tio.LabelMap:
+    """Majority-vote pooling of an integer label map (no one-hot: works with hundreds of labels).
+
+    Same padding and affine as ``pool_remap`` (``affine_fn`` = rescale_affine_corrected)."""
+    p = int(pooling_size)
+    img = tio.EnsureShapeMultiple(ensure_multiple or p)(label)
+    lab = img.data[0]
+    dtype = torch.int16 if int(lab.max()) < 32767 else torch.int32
+    lab = lab.to(dtype)
+    X, Y, Z = lab.shape
+    out = torch.zeros((X // p, Y // p, Z // p), dtype=dtype)
+    step = slab * p
+    for x0 in range(0, X, step):
+        blk = lab[x0:x0 + step]
+        nx = blk.shape[0] // p
+        b = blk.reshape(nx, p, Y // p, p, Z // p, p).permute(0, 2, 4, 1, 3, 5).reshape(-1, p ** 3)
+        out[x0 // p:x0 // p + nx] = torch.mode(b, dim=1).values.reshape(nx, Y // p, Z // p)
+    shape = np.array(lab.shape)
+    new_shape = shape // p
+    zooms = nib.affines.voxel_sizes(img.affine) * p
+    affine = affine_fn(img.affine, shape, zooms, new_shape) if affine_fn else img.affine
+    return tio.LabelMap(tensor=out[None], affine=affine)
+
+
+def pool_counts(lab: torch.Tensor, pooling_size: int, n_channels: int, slab: int = 8) -> torch.Tensor:
+    """Voxel counts of each label value in every p^3 block (uint8, C x X/p x Y/p x Z/p).
+
+    One pass with bincount (no float one-hot at full resolution): partial volumes =
+    counts / p^3, majority label = argmax over the channels."""
+    p = int(pooling_size)
+    X, Y, Z = lab.shape
+    out = torch.zeros((n_channels, X // p, Y // p, Z // p), dtype=torch.uint8)
+    nyz = (Y // p) * (Z // p)
+    for x0 in range(0, X, slab * p):
+        blk = lab[x0:x0 + slab * p].long()
+        nx = blk.shape[0] // p
+        b = blk.reshape(nx, p, Y // p, p, Z // p, p).permute(0, 2, 4, 1, 3, 5).reshape(nx * nyz, p ** 3)
+        idx = (torch.arange(nx * nyz)[:, None] * n_channels + b).reshape(-1)
+        cnt = torch.bincount(idx, minlength=nx * nyz * n_channels).reshape(nx, Y // p, Z // p, n_channels)
+        out[:, x0 // p:x0 // p + nx] = cnt.permute(3, 0, 1, 2).to(torch.uint8)
+    return out
+
+
+def save_partial_volumes(label_4d: tio.LabelMap, pooling_size: int, path: str) -> None:
+    """4D partial volumes (fractions k / p^3) saved as uint8 counts with scl_slope = 1/p^3."""
+    n = int(pooling_size) ** 3
+    d = label_4d.data
+    counts = (d if d.dtype == torch.uint8 else torch.round(d * n).to(torch.uint8)).numpy()
+    data = np.moveaxis(counts, 0, -1)  # (X, Y, Z, C)
+    img = nib.Nifti1Image(data, label_4d.affine)
+    img.header.set_data_dtype(np.uint8)
+    img.header.set_slope_inter(1.0 / n, 0.0)
+    nib.save(img, path)
+
+
+def label_volumes(label: torch.Tensor, spacing, names: Dict[int, str]) -> Dict[str, float]:
+    """Volume (mm3) of every label present, keyed by name (value when unnamed)."""
+    lab = label.reshape(-1).long()
+    cnt = torch.bincount(lab - lab.min()) if lab.numel() else torch.zeros(0)
+    off = int(lab.min()) if lab.numel() else 0
+    vox = float(np.prod(spacing))
+    return {names.get(i + off, str(i + off)): round(float(c) * vox, 2)
+            for i, c in enumerate(cnt.tolist()) if c > 0 and i + off != 0}
+
+
+def tissue_intensity_stats(image: torch.Tensor, label: torch.Tensor) -> Dict[int, Dict[str, float]]:
+    """Mean / std of the image in each label (measured on the final image)."""
+    img = image.reshape(-1).double()
+    lab = label.reshape(-1).long()
+    n = torch.bincount(lab).double()
+    s = torch.bincount(lab, weights=img)
+    s2 = torch.bincount(lab, weights=img * img)
+    out = {}
+    for v in torch.nonzero(n).flatten().tolist():
+        m = float(s[v] / n[v])
+        out[int(v)] = {"mean": round(m, 4), "std": round(float(max(s2[v] / n[v] - m * m, 0.0)) ** 0.5, 4),
+                       "n": int(n[v])}
+    return out
+
+
+def _jsonable(x):
+    if isinstance(x, dict):
+        return {str(k): _jsonable(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_jsonable(v) for v in x]
+    if isinstance(x, torch.Tensor):
+        return x.tolist()
+    if isinstance(x, np.ndarray):
+        return x.tolist()
+    if isinstance(x, (np.integer,)):
+        return int(x)
+    if isinstance(x, (np.floating,)):
+        return float(x)
+    if isinstance(x, (str, int, float, bool)) or x is None:
+        return x
+    return str(x)
+
+
+def transform_params(history: Iterable) -> List[Dict]:
+    """Parameters actually applied, from a torchio history (one dict per transform)."""
+    out = []
+    for entry in history or []:
+        if isinstance(entry, dict):
+            out.append(_jsonable(entry))
+            continue
+        d = {"name": getattr(entry, "name", type(entry).__name__)}
+        for arg in getattr(entry, "args_names", []):
+            v = getattr(entry, arg, None)
+            if callable(v):  # e.g. tio method shadowing an argument name
+                continue
+            if isinstance(v, torch.Tensor) and v.numel() > 64:
+                v = f"tensor{tuple(v.shape)}"
+            d[arg] = _jsonable(v)
+        out.append(d)
+    return out
+
+
+def write_info(path: str, info: Dict) -> None:
+    with open(path, "w") as f:
+        json.dump(_jsonable(info), f, indent=1)
+
+
+def append_metrics_row(csv_path: str, row: Dict) -> None:
+    """Append one row; the header is the union of the columns (file rewritten if new columns)."""
+    rows, header = [], []
+    if os.path.isfile(csv_path):
+        with open(csv_path) as f:
+            r = csv.DictReader(f)
+            header = list(r.fieldnames or [])
+            rows = list(r)
+    new_cols = [k for k in row if k not in header]
+    header += new_cols
+    rows.append({k: row.get(k, "") for k in header})
+    with open(csv_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=header)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, "") for k in header})
