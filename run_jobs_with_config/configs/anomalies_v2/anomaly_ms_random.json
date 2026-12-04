@@ -1,0 +1,12 @@
+{
+ "train_transforms": [
+  {
+   "name": "MSLesions",
+   "attributes": {
+    "p": 1,
+    "type": "random"
+   }
+  }
+ ],
+ "val_transforms": []
+}
