@@ -39,6 +39,9 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
     host_min_fraction : hosts covering less than this fraction of an anomaly are ignored
         (0: every host).
     apply_constraint : False keeps the free draw (comparison), the gaps are still reported.
+    same_contrast_across_pools : generate.py draws the tissue intensities once (first pool) and
+        reuses them for the other pools (``subject["imposed_means"]``); bias / noise / Perlin
+        stay independent draws. Default False (one contrast per pool).
     qc / qc_band : CNR of every contrasted pair measured on the final image (generate.py).
 
     Input keys (filled by generate.py): ``anomaly_lesions`` (list of
@@ -59,6 +62,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         qc_band: int = 3,
         qc_min_cnr: Optional[float] = None,
         qc_max_retry: int = 0,
+        same_contrast_across_pools: bool = False,
         verbose_dev: bool = True,
         **kwargs,
     ):
@@ -74,6 +78,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         self.qc_band = qc_band
         self.qc_min_cnr = qc_min_cnr
         self.qc_max_retry = qc_max_retry
+        self.same_contrast_across_pools = same_contrast_across_pools
         configure_logging(dev_mode=verbose_dev, module_name=__name__)
         self.args_names = ["label_key", "image_key", "used_labels", "ignore_background", "discretize",
                            "min_gap", "host_min_fraction", "apply_constraint"]
@@ -95,8 +100,12 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
     def compute_means(self, subject, labels):
         lo, hi = float(self.default_mean[0]), float(self.default_mean[1])
         mu0, stds = {}, {}
+        imposed = subject.get("imposed_means")
         for label in labels:  # free draw (global random stream, as tio.RandomLabelsToImage)
-            mu0[label], stds[label] = self.get_params(label)
+            if imposed and int(label) in imposed["means"]:
+                mu0[label], stds[label] = imposed["means"][int(label)], imposed["stds"][int(label)]
+            else:
+                mu0[label], stds[label] = self.get_params(label)
         lesions = subject.get("anomaly_lesions") or []
         anomaly = sorted({int(v) for les in lesions for v in les["labels"]})
         info = {"lo": lo, "hi": hi, "anomaly_labels": anomaly, "apply_constraint": self.apply_constraint}
@@ -120,7 +129,9 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         delta = gap_rel * (hi - lo)
         cap = feasible_delta_cap(edges, lo, hi) * 0.999 if edges else float("inf")
         delta_used = min(delta, cap)
-        if self.apply_constraint:
+        if imposed:  # same intensities as the first pool (already constrained there)
+            mu, method = dict(mu0), "imposed_from_first_pool"
+        elif self.apply_constraint:
             mu, method = constrain_means(mu0, anomaly, edges, delta_used, lo, hi, rng)
         else:
             mu, method = dict(mu0), "unconstrained"

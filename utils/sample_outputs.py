@@ -72,6 +72,18 @@ def pool_counts(lab: torch.Tensor, pooling_size: int, n_channels: int, slab: int
     return out
 
 
+def save_image_int16(image: tio.ScalarImage, path: str) -> None:
+    """Synthetic image saved as int16 with scl_slope = max|x| / 32767 (read back as float, ~4x smaller
+    than float32 once compressed; quantisation step ~3e-5 of the range)."""
+    data = image.data[0].float().numpy()
+    amax = float(np.abs(data).max()) or 1.0
+    slope = amax / 32767.0
+    img = nib.Nifti1Image(np.round(data / slope).astype(np.int16), image.affine)
+    img.header.set_data_dtype(np.int16)
+    img.header.set_slope_inter(slope, 0.0)
+    nib.save(img, path)
+
+
 def save_partial_volumes(label_4d: tio.LabelMap, pooling_size: int, path: str) -> None:
     """4D partial volumes (fractions k / p^3) saved as uint8 counts with scl_slope = 1/p^3."""
     n = int(pooling_size) ** 3

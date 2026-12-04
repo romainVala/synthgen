@@ -36,7 +36,8 @@ from transforms_class.transformPipeline import TransformPipeline
 from torchio_transform.common.anomaly import AnomalyTransform
 from torchio_transform.synthmri import ANOMALY_TRANSFORMS
 from utils.json import ArrayTensorJSONEncoder
-from utils.sample_outputs import (append_metrics_row, label_volumes, pool_counts, pool_mode, save_partial_volumes,
+from utils.sample_outputs import (append_metrics_row, label_volumes, pool_counts, pool_mode, save_image_int16,
+                                  save_partial_volumes,
                                   tissue_intensity_stats, transform_params, write_info)
 from utils.logger import BLUE, GREEN, RESET, RED, configure_logging
 from utils.file import get_parent_path, get_directories, get_files
@@ -1462,6 +1463,8 @@ def generate_one_subject(
         transforms['label_to_image'].transforms[0].contrasted_labels = ccc
 
     csv_metrics = op.join(output_dir, "metrics.csv")
+    same_contrast = bool(getattr(lab2img_transform, "same_contrast_across_pools", False))
+    first_pool_means: Dict[int, Dict] = {}  # contrast number -> tissue means / stds of the first pool
     for nb_pool in nb_pools:
         t_pool = time.time()
         sfx = subject_spatial["suffix"]
@@ -1497,10 +1500,15 @@ def generate_one_subject(
             t_c = time.time()
             logger.info("%s==>%s Starting %sLabel2Image%s P%d contrast %s%d/%d%s", GREEN, RESET, BLUE, RESET,
                         nb_pool, GREEN, num_contrast, nb_out_contrast, RESET)
+            subject_down["imposed_means"] = first_pool_means.get(num_contrast) if same_contrast else None
             subject_img = lab2img_postprocessed_qc(subject_down, transforms)
+            ci0 = subject_img.get("contrast_info") or {}
+            if same_contrast and num_contrast not in first_pool_means and ci0.get("means_all"):
+                first_pool_means[num_contrast] = {"means": {int(k): v for k, v in ci0["means_all"].items()},
+                                                  "stds": {int(k): v for k, v in ci0["stds_all"].items()}}
             out_image = build_output_path(output_dir, output_name, f"Sim{rs}", subject_img["suffix"],
                                           "st").replace(".nii.gz", f"_Contrast{num_contrast}.nii.gz")
-            subject_img.synth_mri.save(out_image)
+            save_image_int16(subject_img.synth_mri, out_image)
             logger.info("%s==> Save%s synth_mri %s%s%s", GREEN, RESET, BLUE, out_image, RESET)
             # metrics of this contrast
             cinfo = dict(subject_img.get("contrast_info") or {})
