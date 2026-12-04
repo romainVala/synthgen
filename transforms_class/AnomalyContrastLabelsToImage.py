@@ -41,7 +41,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
     apply_constraint : False keeps the free draw (comparison), the gaps are still reported.
     same_contrast_across_pools : generate.py draws the tissue intensities once (first pool) and
         reuses them for the other pools (``subject["imposed_means"]``); bias / noise / Perlin
-        stay independent draws. Default False (one contrast per pool).
+        stay independent draws. Default True (False: one contrast per pool).
     qc / qc_band : CNR of every contrasted pair measured on the final image (generate.py).
 
     Input keys (filled by generate.py): ``anomaly_lesions`` (list of
@@ -62,7 +62,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         qc_band: int = 3,
         qc_min_cnr: Optional[float] = None,
         qc_max_retry: int = 0,
-        same_contrast_across_pools: bool = False,
+        same_contrast_across_pools: bool = True,
         verbose_dev: bool = True,
         **kwargs,
     ):

@@ -34,7 +34,7 @@
                 },
                 "apply_constraint": true,
                 // true: tissue intensities drawn once (first pool) and reused for the other pools
-                "same_contrast_across_pools": false,
+                "same_contrast_across_pools": true,
                 "qc": true,
                 "qc_band": 3
             }
