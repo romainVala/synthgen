@@ -115,8 +115,8 @@ class RandomMorphologyTransform(LabelTransform):
         if np.ndim(data) == 4:
             data = data[0]
             data4D = True
-        elif ~(np.ndim(data) == 3):
-            raise ('error bad dim')
+        elif np.ndim(data) != 3:
+            raise ValueError(f"_morphology_erode expects a 3D or 4D array, got ndim={np.ndim(data)}")
 
         for label in target_labels:
             # Prepare boolean mask for dilation
@@ -124,8 +124,8 @@ class RandomMorphologyTransform(LabelTransform):
             new_mask = binary_erosion(
                 mask_total, iterations=iterations
             )
-            if new_mask.sum()==0:
-                qsdf
+            if new_mask.sum() == 0:
+                raise ValueError(f"erosion with iterations={iterations} removes label {label} entirely")
             erode_mask = mask_total & (new_mask==0)
 
             # For label in target_labels:

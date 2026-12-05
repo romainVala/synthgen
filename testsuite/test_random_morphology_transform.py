@@ -71,17 +71,44 @@ class TestRandomMorphologyTransform:
         with pytest.raises(NotImplementedError):
             t(subject)
 
-    def test_morphology_static_method(self):
-        """_morphology must dilate target label into within label."""
+    def test_morphology_dilate_static_method(self):
+        """_morphology_dilate must dilate target label into within label."""
         import numpy as np
         data = np.zeros((1, 10, 10, 10), dtype=np.int64)
         data[0, 4:6, 4:6, 4:6] = 1  # target
         data[0, 3:7, 3:7, 3:7] = np.where(data[0, 3:7, 3:7, 3:7] == 0, 2, data[0, 3:7, 3:7, 3:7])
         n_before = (data == 1).sum()
-        result = RandomMorphologyTransform._morphology(
-            data, target_labels=[1], iterations=1, within_labels=[2]
+        result = RandomMorphologyTransform._morphology_dilate(
+            data.copy(), target_labels=[1], iterations=1, within_labels=[2]
         )
-        assert (result == 1).sum() >= n_before
+        assert (result == 1).sum() > n_before
+        assert ((result == 1) & (data == 0)).sum() == 0  # never outside within
+
+    @pytest.mark.parametrize("ndim", [3, 4])
+    def test_morphology_erode_static_method(self, ndim):
+        """_morphology_erode must shrink target label, replaced by within_labels."""
+        import numpy as np
+        data = np.zeros((10, 10, 10), dtype=np.int64)
+        data[2:8, 2:8, 2:8] = 1
+        if ndim == 4:
+            data = data[None]
+        n_before = (data == 1).sum()
+        result = RandomMorphologyTransform._morphology_erode(
+            data.copy(), target_labels=[1], iterations=1, within_labels=2
+        )
+        assert result.ndim == ndim
+        assert 0 < (result == 1).sum() < n_before
+        assert (result == 2).sum() == n_before - (result == 1).sum()
+
+    def test_morphology_erode_removing_label_raises(self):
+        """An erosion that would remove a label entirely must raise explicitly."""
+        import numpy as np
+        data = np.zeros((10, 10, 10), dtype=np.int64)
+        data[4:6, 4:6, 4:6] = 1
+        with pytest.raises(ValueError, match="removes label 1 entirely"):
+            RandomMorphologyTransform._morphology_erode(
+                data, target_labels=[1], iterations=2, within_labels=2
+            )
 
 
 if __name__ == "__main__":
