@@ -17,8 +17,8 @@ from transforms_class.AnomalyContrastLabelsToImage import AnomalyContrastLabelsT
 from transforms_class.contrast_graph import contrast_qc, to_discrete
 from utils.config import get_label_set_config, load_config, tissue_names_from
 from utils.transform_parsing import resolve_transform_anatomies
-from utils.resample import reduce_resolution, rescale_affine_corrected
-from utils.subject_loading import load_and_preprocess_subject
+from utils.resample import pool_remap, reduce_resolution, rescale_affine_corrected
+from utils.subject_loading import add_subregions_labels, load_subject
 from utils.sample_outputs import (append_metrics_row, build_output_path, label_volumes, metrics_row, pool_mode,
                                   res_tag, save_image_int16, save_partial_volumes, sym_original,
                                   tissue_intensity_stats, transform_params, write_info)
@@ -133,6 +133,103 @@ def parse_args() -> argparse.Namespace:
 # Main Subject Generation
 # add_subregions_labels new version for old one compatibility take add_subregions_labels_v4
 # -----------------------------------------------------------------------------
+
+
+def load_and_preprocess_subject(
+    label_file: str,
+    transforms: Dict[str, tio.Transform],
+    label_name_few_to_label_name_all: Dict[str, str],
+    pre_pool_after_preproc_dilate: int,
+    add_subregions: bool,
+    directory_path_add_subregions: str,
+    add_subregions_lab: List[str],
+    label_name_to_value: Dict[str, int],
+    preprocessing_target_map: Optional[Dict[int, int]]
+) -> tio.Subject:
+    """
+    Preprocess a subject's label image using specified transforms and optionally add subregion labels.
+
+    This function applies preprocessing transforms, handles optional pooling/resampling, and adds subregion labels if requested.
+
+    Parameters
+    ----------
+    subject : tio.Subject
+        The subject to preprocess.
+    transforms : dict
+        Dictionary of preprocessing transforms (must include 'preprocessing').
+    name_map_current : dict
+        Mapping from region names to label values for anatomy resolution.
+    label_name_few_to_label_name_all : dict
+        Mapping from short label names to full label names (for subregions).
+    pre_pool_after_preproc_dilate : int
+        If 2, applies special pooling/resampling for BigBrain dataset.
+    add_subregions : bool
+        Whether to add subregion labels.
+    directory_path_add_subregions : str
+        Directory containing subregion label files.
+    add_subregions_lab : list of str
+        List of subregion labels to add.
+    label_name_to_value : dict
+        Mapping from region names to label values.
+    preprocessing_target_map : dict or None
+        Optional preprocessing target map for remapping.
+
+    Returns
+    -------
+    tio.Subject
+        The preprocessed subject with updated label image.
+    """
+    subject, name_map_current = load_subject(
+        label_file=label_file,
+        label_name_to_value=label_name_to_value,
+        preprocessing_target_map=preprocessing_target_map
+    )
+    # -----------------------
+    # Preprocessing transform
+    # -----------------------
+    logger.info(
+        "%s==>%s Starting %sPreprocessing%s transforms", GREEN, RESET, BLUE, RESET
+    )
+
+    preprocessing_transform = resolve_transform_anatomies(
+        transforms["preprocessing"], name_map_current, label_name_few_to_label_name_all
+    )
+    logger.info("%s[GENERATE]%s Resolved anatomies for preprocessing transforms", GREEN, RESET)
+    preprocessed_subject = preprocessing_transform(subject)
+
+    logger.info(
+        "%s[GENERATE]%s Preprocessing done -> suffix %s%s%s",
+        GREEN,
+        RESET,
+        BLUE,
+        preprocessed_subject["suffix"],
+        RESET,
+    )
+    if pre_pool_after_preproc_dilate==2 :
+        # Special case for BigBrain starting label at 0.1 mm, and we want to continue with 0.25mm
+        label_bin, _ = pool_remap(preprocessed_subject.label, pooling_size=2, ensure_multiple=4)
+        treslice = tio.Resample(target=0.25)
+        label_bin = treslice(label_bin)
+        preprocessed_subject.remove_image('label')
+        preprocessed_subject.add_image(label_bin, 'label')
+        print(f"resample image to {label_bin}")
+
+    if add_subregions:
+        logger.info("%s==>%s Start adding labels with ass and yep", GREEN, RESET)
+        label_img = add_subregions_labels(
+            directory_path_add_subregions,
+            add_subregions_lab,
+            preprocessed_subject.label,
+            label_name_to_value, 
+            preprocessing_target_map[1]
+        )
+        
+        # Use remove_image/add_image to properly replace the label in the Subject.
+        # Direct assignment (subject.label = ...) does not update TorchIO's internal state.
+        # This ensures both the attribute and the internal dict are consistent, avoiding subtle bugs downstream.
+        preprocessed_subject.remove_image('label')
+        preprocessed_subject.add_image(label_img, 'label')
+    return preprocessed_subject
 
 
 def anomaly_lesions_synth(anomaly_groups: List[Dict], label_name_to_value: Dict[str, int],
