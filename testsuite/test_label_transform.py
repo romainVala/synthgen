@@ -28,9 +28,13 @@ class TestResolveValue:
         result = LabelTransform.resolve_value(["WM", "WM"], {"WM": 1})
         assert result == [1]
 
+    def test_dict_resolved_per_value(self):
+        result = LabelTransform.resolve_value({"a": "WM", "b": 3}, {"WM": 1})
+        assert result == {"a": 1, "b": 3}
+
     def test_unsupported_type_raises(self):
         with pytest.raises(TypeError):
-            LabelTransform.resolve_value({"a": 1}, {"WM": 1})
+            LabelTransform.resolve_value(None, {"WM": 1})
 
     def test_nan_filtered_from_list(self):
         import math
