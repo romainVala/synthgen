@@ -639,7 +639,7 @@ def anomalies_subject(
     transforms: Dict[str, tio.Transform],
     label_name_to_value: Dict[str, int],
     label_name_few_to_label_name_all: Dict[str, str],
-) -> Tuple[tio.Subject, Dict[str, int], Dict[str, str], Dict[int, int]]:
+) -> Tuple[tio.Subject, Dict[str, int]]:
     """
     Apply anomaly transforms to a preprocessed subject, if specified.
 
@@ -659,15 +659,11 @@ def anomalies_subject(
 
     Returns
     -------
-    Tuple[tio.Subject, dict, dict, dict]
+    Tuple[tio.Subject, dict]
         subject_anomalies : tio.Subject
             The subject after anomaly transforms.
         label_name_to_value : dict
-            Updated mapping from region names to label values.
-        label_name_few_to_label_name_all : dict
-            Updated mapping from short label names to full label names.
-        synth_map : dict
-            Updated mapping from label values to synthetic tissue classes.
+            Mapping from region names to label values (unchanged).
     """
     # -------------------
     # Anomalies transform (optional)
@@ -676,11 +672,8 @@ def anomalies_subject(
         preprocessed_subject["suffix"] += "Ano"
         logger.info("%s==>%s Starting %sAnomalies%s transforms", GREEN, RESET, BLUE, RESET)
         
-        transforms_anomalies = resolve_transform_anatomies(
-            transforms["anomalies"], label_name_to_value, label_name_few_to_label_name_all
-        )
-
-        subject_anomalies = transforms_anomalies(preprocessed_subject)
+        # anatomical names already resolved in generate_one_subject
+        subject_anomalies = transforms["anomalies"](preprocessed_subject)
 
         if "anomaly_type" in subject_anomalies:
             logger.info("Anomalies transforms type: %s%s%s", BLUE, subject_anomalies["anomaly_type"], RESET)
@@ -1178,11 +1171,13 @@ def main(args: argparse.Namespace):
     logger.info("Running on %s%d%s subject files", BLUE, len(files), RESET)
     
     # Loop over subjects and generate examples
+    first_iteration = True
     for ngen in range(nb_example_per_subject):
         for subject_number, label_file in enumerate(files, start=args.subject_idx or 1):
-            if subject_number > 1 and len(files) > 1:
-                # Reload config for each subject
-                # to avoid issues with transforms containing random elements that are not re-instantiated at each generation loop
+            if not first_iteration:
+                # Reload the config at each generation (new subject or new example of the same subject):
+                # generate_one_subject resolves the anatomical names of the transforms in place (synth_map
+                # int -> int must be applied once only), and some transforms keep state between calls
                 config = load_config(args.outputdir, args.dataset, args.anomaly_type, args.config_filename)
                 (
                     label_set_name,
@@ -1193,6 +1188,7 @@ def main(args: argparse.Namespace):
                     label_name_few_to_label_name_all,
                     preprocessing_target_map
                 ) = get_label_set_config(args.dataset, config.dataset)
+            first_iteration = False
 
             sujname = f"{label_set_name}_Suj_{subject_number:02}"
             fout = f"gen{ngen + 1:03}_{sujname}.nii.gz"

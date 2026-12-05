@@ -95,8 +95,6 @@ def parse_transform(defn: Union[Dict, List]) -> tio.Transform:
     # Case : Compose
     if name == "Compose":
         raise ValueError("Compose should be defined as a list of transforms, not as a dict with 'transforms' key.")
-        transforms = [parse_transform(t) for t in (children or [])]
-        return cls(transforms, **attrs)
 
     # Case : Oneof
     if name == "OneOf":

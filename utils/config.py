@@ -4,10 +4,10 @@ import configparser
 import logging
 import os.path as op
 from dataclasses import dataclass
-from distutils.util import strtobool
 from typing import Dict, List, Tuple
 
 import pandas as pd
+import torchio as tio
 
 from utils.file import get_files, resolve_repo_path
 from utils.logger import BLUE, RESET, configure_logging
@@ -20,40 +20,25 @@ configure_logging(dev_mode=True, module_name=__name__)
 # Data types
 # -----------------------------------------------------------------------------
 @dataclass
-class Args:
-    """
-    Command line arguments for synthetic subject generation.
-    """
-
-    dataset: int
-    nb_gen: int
-    outputdir: str
-    config_filename: str
-
-
-@dataclass
-class DatasetCfg:
-    """
-    Configuration for a specific dataset/label set.
-    """
-
-    subjdir: List[str]
-
-
-@dataclass
 class Config:
     """
     Configuration for the synthetic subject generation.
+
+    transforms: stage name ('spatial', 'label_to_image', 'intensity', 'anomalies', 'preprocessing') -> transform
+    dataset: parameters of the label set section (see load_config)
     """
 
-    transforms: Dict[str, str]
-    dataset: Dict[int, DatasetCfg]
+    transforms: Dict[str, tio.Transform]
+    dataset: Dict[str, object]
 
+
+_TRUE = {"y", "yes", "t", "true", "on", "1"}
+_FALSE = {"n", "no", "f", "false", "off", "0"}
 
 
 def parse_bool(val, default='False'):
     """
-    Parse a value into a boolean using distutils.util.strtobool.
+    Parse a value into a boolean (same rules as the former distutils.util.strtobool).
 
     Parameters
     ----------
@@ -67,7 +52,12 @@ def parse_bool(val, default='False'):
     bool
         The parsed boolean value.
     """
-    return bool(strtobool(str(val if val is not None else default)))
+    text = str(val if val is not None else default).strip().lower()
+    if text in _TRUE:
+        return True
+    if text in _FALSE:
+        return False
+    raise ValueError(f"invalid truth value {text!r}")
 
 
 # -----------------------------------------------------------------------------
@@ -195,6 +185,7 @@ def load_config(
         "directory_path_add_subregions": model_config.get("directory_path_add_subregions", ""),
         "add_subregions_lab": parse_config_list(model_config.get("add_subregions_lab", "")),
         "stratified_column": model_config.get("stratified_column", "Stratified_Tissue_Region"),
+        "label_table_format": model_config.get("label_table_format", None),
     }
 
     return Config(transforms=transforms, dataset=res_model_config)
@@ -203,6 +194,39 @@ def load_config(
 # -----------------------------------------------------------------------------
 # Label tables
 # -----------------------------------------------------------------------------
+LABEL_TABLE_FORMATS = ("tissue_region", "identity", "target_region")
+# former hard-coded choice by dataset number (configs without label_table_format)
+_LEGACY_FORMAT_BY_DATASET = {1: "identity", 3: "identity", 4: "identity",
+                             2: "target_region", 5: "target_region", 6: "target_region"}
+
+
+def _label_table_format(dataset: Dict, label_set_num: int) -> str:
+    """
+    Format of the labels CSV, from the label_table_format option of the label set section:
+
+    - tissue_region : AllenLabel csv (synth_col = label; tissueSynth, tissueRegion, tissueRegion_Name), no target remap
+    - identity      : synth_tissu column, target = the synth_col label itself (MIDA, Skull, BigBrain)
+    - target_region : synth_tissu, synth_target, NameTargetRegion / synth_targetRegion columns (Vascular, Allen)
+
+    Without the option: tissue_region if synth_col == 'label', else the former choice by dataset number.
+    """
+    fmt = dataset.get("label_table_format")
+    if fmt:
+        fmt = fmt.strip()
+        if fmt not in LABEL_TABLE_FORMATS:
+            raise ValueError(f"label_table_format = {fmt!r}, expected one of {LABEL_TABLE_FORMATS}")
+        return fmt
+    if dataset["synth_col"] == "label":
+        return "tissue_region"
+    if label_set_num not in _LEGACY_FORMAT_BY_DATASET:
+        raise ValueError(f"Label set {label_set_num}: set label_table_format ({', '.join(LABEL_TABLE_FORMATS)}) "
+                         f"in its config section")
+    fmt = _LEGACY_FORMAT_BY_DATASET[label_set_num]
+    logger.warning("label_table_format not set for dataset %d: using %r (former choice by dataset number), "
+                   "add it to the config", label_set_num, fmt)
+    return fmt
+
+
 # synth (tissue) value -> readable name (tissueSynth_Name column), filled by get_label_set_config
 SYNTH_TISSUE_NAMES: Dict[int, str] = {}
 
@@ -260,9 +284,8 @@ def get_label_set_config(label_set_num: int, dataset: Dict) -> Tuple[
         SYNTH_TISSUE_NAMES.update({int(r["tissueSynth"]): str(r["tissueSynth_Name"]) for _, r in df.iterrows()
                                    if not pd.isna(r["tissueSynth"])})
 
-    #TODO make it specific in the config not in the code
-    if synth_col=='label' : #quick bad hack to know we have new csv AllenLabel
-
+    table_format = _label_table_format(dataset, label_set_num)
+    if table_format == "tissue_region":  # AllenLabel csv: columns tissueSynth, tissueRegion(_Name)
         synth_label_to_tissue = {int(ll[synth_col]): ll["tissueSynth"] for _, ll in df.iterrows() if not pd.isna(ll[synth_col])}
         synth_label_to_target = None # was previously identity, -> meaning no remap
         preprocessing_target_map_name = {ll['tissueRegion_Name']: int(ll['tissueRegion']) for _, ll in df.iterrows() if not pd.isna(ll['tissueRegion'])}  # if not nan in synth_targetRegion
@@ -272,16 +295,14 @@ def get_label_set_config(label_set_num: int, dataset: Dict) -> Tuple[
     else:
         synth_label_to_tissue = {int(ll[synth_col]): ll["synth_tissu"] for _, ll in df.iterrows() if not pd.isna(ll[synth_col])}
 
-        if label_set_num in [1, 3, 4]: # Case MIDA, Skull and BigBrain datasets
+        if table_format == "identity":  # MIDA, Skull and BigBrain datasets
             synth_label_to_target = {int(ll[synth_col]): int(ll[synth_col]) for _, ll in df.iterrows()if not pd.isna(ll[synth_col])}
-        elif label_set_num in [2, 5, 6]: # Case Vascular and Allen Brain datasets
+        else:  # "target_region": Vascular and Allen Brain datasets (columns synth_target, synth_targetRegion)
             synth_label_to_target = {int(ll[synth_col]): int(ll['synth_target']) for _, ll in df.iterrows() if not pd.isna(ll['synth_target'])}
             preprocessing_target_map_name = {ll['NameTargetRegion']: int(ll['synth_targetRegion']) for _, ll in df.iterrows() if not pd.isna(ll['synth_targetRegion'])} # if not nan in synth_targetRegion
             preprocessing_target_map_name = dict(sorted(preprocessing_target_map_name.items(), key=lambda item: item[1]))
             preprocessing_target_map_to_synth = {int(ll[synth_col]): int(ll['synth_targetRegion']) for _, ll in df.iterrows() if not pd.isna(ll['synth_targetRegion'])}
             preprocessing_target_map = (preprocessing_target_map_name, preprocessing_target_map_to_synth)
-        else:
-            raise ValueError(f"Label set {label_set_num} not implemented")
 
     # Link the names of tissue groups to the names of the regions that compose these tissue groups
     label_name_few_to_label_name_all = (
