@@ -1,0 +1,7 @@
+{
+ // une déformation tissulaire tirée parmi les 7 préréglages de DeformTissue
+ "train_transforms": [
+  {"name": "DeformTissue", "attributes": {"p": 1, "type": "all"}}
+ ],
+ "val_transforms": []
+}

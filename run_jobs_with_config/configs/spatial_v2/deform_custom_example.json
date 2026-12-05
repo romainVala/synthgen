@@ -1,0 +1,15 @@
+{
+ // exemple de déformation sur mesure : plusieurs déformations composées en un seul champ
+ "train_transforms": [
+  {"name": "DeformTissue", "attributes": {
+    "p": 1,
+    "fixed": ["background", "Head", "Skull"], "dura_contact_mm": 5,
+    "deformations": [
+      {"mode": "surface", "target": "Vent12_L", "push": true, "amplitude_mm": [2, 6], "band_mm": 10, "modulation": 0.5},
+      {"mode": "surface", "target": ["Brain", "Ventricles"], "closing_mm": 6, "push": false,
+       "amplitude_mm": [1, 3], "band_mm": 5, "modulation": 0.5, "p": 0.5},
+      {"mode": "control_points", "spacing_mm": 20, "amplitude_mm": [1, 2], "fixed": ["background"]}
+    ]}}
+ ],
+ "val_transforms": []
+}
