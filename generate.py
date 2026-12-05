@@ -293,6 +293,151 @@ def lab2img_postprocessed_qc(subject_down: tio.Subject, transforms: Dict[str, ti
     return subject_img
 
 
+def resolve_subject_transforms(transforms: Dict[str, tio.Transform], label_name_to_value: Dict[str, int],
+                               label_name_few_to_label_name_all: Dict[str, List[str]],
+                               synth_map: Optional[Dict[int, int]]) -> None:
+    """Anatomical names of the anomaly, label-to-image and intensity transforms -> label values (in place, once)."""
+    if "anomalies" in transforms:
+        transforms["anomalies"] = resolve_transform_anatomies(
+            transforms["anomalies"], label_name_to_value, label_name_few_to_label_name_all
+        )
+    transforms["label_to_image"] = resolve_transform_anatomies(
+        transforms["label_to_image"], label_name_to_value, label_name_few_to_label_name_all, synth_map
+    )
+    transforms["intensity"] = resolve_transform_anatomies(
+        transforms["intensity"], label_name_to_value, label_name_few_to_label_name_all, synth_map
+    )
+
+
+def stage_history(subject: tio.Subject) -> Dict:
+    """History and metrics of the transforms applied so far (stored per stage in the sample info)."""
+    return {"history": subject.history, "metrics": subject.get("transforms_metrics", [])}
+
+
+def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: str, label_file: str,
+                   output_name: str, output_dir: str, label_name_to_value: Dict[str, int]) -> Tuple[Dict, str]:
+    """Save the native resolution labels (with / without anomalies); return the sample info and its path."""
+    t_stage = time.time()
+    value_to_name = {int(v): k for k, v in label_name_to_value.items()}
+    spacing_hr = tuple(float(v) for v in subject_spatial.label.spacing)
+    has_noles = "__label_without_lesion" in subject_spatial
+    hr_lab = build_output_path(output_dir, output_name, "HRLab", subject_spatial["suffix"], "st")
+    os.makedirs(output_dir, exist_ok=True)
+    subject_spatial.label.save(hr_lab)
+    if has_noles:
+        subject_spatial["__label_without_lesion"].save(
+            build_output_path(output_dir, output_name, "HRLabNoLes", subject_spatial["suffix"], "st"))
+    logger.info("%s==> Save%s HR labels %s%s%s (%.0f s)", GREEN, RESET, BLUE, hr_lab, RESET, time.time() - t_stage)
+    info = {
+        "subject": sujname, "label_file": label_file, "output_name": output_name,
+        "spacing_hr_mm": spacing_hr, "suffix": subject_spatial["suffix"],
+        "transforms": {stage: transform_params(d.get("history")) for stage, d in full_history.items()},
+        "anomaly_params": subject_spatial.get("anomaly_params", []),
+        "anomaly_groups": subject_spatial.get("anomaly_groups", []),
+        "volumes_hr_mm3": label_volumes(subject_spatial.label.data, spacing_hr, value_to_name),
+        "volumes_hr_noles_mm3": (label_volumes(subject_spatial["__label_without_lesion"].data, spacing_hr,
+                                               value_to_name) if has_noles else None),
+        "pools": [],
+    }
+    info_path = build_output_path(output_dir, output_name, "Info", subject_spatial["suffix"], "st").replace(
+        ".nii.gz", ".json")
+    return info, info_path
+
+
+def set_lesion_contrast_constraints(transforms: Dict[str, tio.Transform], subject_spatial: tio.Subject,
+                                    synth_map: Dict[int, int]) -> None:
+    """RandomLabelsToImageConstraint: contrast constraints of this subject's lesions (in synth values)."""
+    lab2img_transform = transforms["label_to_image"].transforms[0]
+    if not isinstance(lab2img_transform, RandomLabelsToImageConstraint):
+        return
+    # reset: do not keep the constraints of the previous subject
+    lab2img_transform.contrasted_labels = None
+    if "contrasted_lesion_labels" in subject_spatial:
+        ccc = {}
+        for k, v in subject_spatial.contrasted_lesion_labels.items():
+            newv = [synth_map[vv] for vv in v] if isinstance(v, list) else synth_map[v]
+            ccc[synth_map[k]] = newv
+        lab2img_transform.contrasted_labels = ccc
+
+
+def save_pooled_labels(subject_spatial: tio.Subject, nb_pool: int, spacing_hr: Tuple[float, ...], output_name: str,
+                       output_dir: str, label_name_to_value: Dict[str, int], synth_map: Dict[int, int],
+                       tissue_names: Dict[int, str]) -> Tuple[tio.Subject, Dict, str]:
+    """
+    Pool the labels by nb_pool and save them: full labels (majority vote, with / without anomalies), tissue labels
+    (3D majority + 4D partial volumes). Return the pooled subject (input of the label-to-image transform), the pool
+    info and the resolution tag.
+    """
+    t_pool = time.time()
+    sfx = subject_spatial["suffix"]
+    res_mm = tuple(round(sp * nb_pool, 4) for sp in spacing_hr)
+    rs = res_tag(res_mm[0])  # e.g. 05mm, 1mm
+    # full labels pooled (majority vote), with and without anomalies
+    full_p = pool_mode(subject_spatial.label, nb_pool, nb_pool * 2, rescale_affine_corrected)
+    full_p.save(build_output_path(output_dir, output_name, f"Lab{rs}", sfx, "st"))
+    noles_p = None
+    if "__label_without_lesion" in subject_spatial:
+        noles_p = pool_mode(subject_spatial["__label_without_lesion"], nb_pool, nb_pool * 2,
+                            rescale_affine_corrected)
+        noles_p.save(build_output_path(output_dir, output_name, f"LabNoLes{rs}", sfx, "st"))
+    # tissue labels (synth column, with anomalies): 3D majority + 4D partial volumes
+    subject_down = reduce_resolution(synth_map, subject_spatial, nb_pool, noles_pooled=noles_p)
+    subject_down.label_bin.save(build_output_path(output_dir, output_name, f"Tis{rs}", sfx, "st"))
+    save_partial_volumes(subject_down.label, nb_pool,
+                         build_output_path(output_dir, output_name, f"Tis4D{rs}", sfx, "st"))
+    if "lesion_label_values" in subject_spatial:
+        subject_down["anomaly_synth_labels"] = sorted(
+            {int(synth_map.get(int(v), int(v))) for v in subject_spatial["lesion_label_values"]})
+    if "anomaly_groups" in subject_spatial:
+        # one entry per lesion, labels in synth values with their name (role), used by
+        # AnomalyContrastLabelsToImage (host tissue + same-lesion contrast)
+        subject_down["anomaly_lesions"] = anomaly_lesions_synth(
+            subject_spatial["anomaly_groups"], label_name_to_value, synth_map)
+    logger.info("%s==> Save%s labels P%d (%.0f s)", GREEN, RESET, nb_pool, time.time() - t_pool)
+    pool_info = {"pool": nb_pool, "res_mm": res_mm,
+                 "volumes_tissue_mm3": label_volumes(subject_down.label_bin.data, res_mm, tissue_names),
+                 "contrasts": []}
+    return subject_down, pool_info, rs
+
+
+def generate_contrast(subject_down: tio.Subject, transforms: Dict[str, tio.Transform], num_contrast: int,
+                      nb_out_contrast: int, nb_pool: int, rs: str, output_name: str, output_dir: str,
+                      tissue_names: Dict[int, str], first_pool_means: Optional[Dict[int, Dict]] = None) -> Dict:
+    """
+    One synthetic image of the pooled subject (label-to-image + intensity + contrast QC), saved; return its metrics.
+
+    first_pool_means: None, or (same_contrast_across_pools) contrast number -> tissue means / stds drawn at the
+    first pool, imposed on the next pools and filled here at the first pool.
+    """
+    t_c = time.time()
+    logger.info("%s==>%s Starting %sLabel2Image%s P%d contrast %s%d/%d%s", GREEN, RESET, BLUE, RESET,
+                nb_pool, GREEN, num_contrast, nb_out_contrast, RESET)
+    same_contrast = first_pool_means is not None
+    subject_down["imposed_means"] = first_pool_means.get(num_contrast) if same_contrast else None
+    subject_img = lab2img_postprocessed_qc(subject_down, transforms)
+    ci0 = subject_img.get("contrast_info") or {}
+    if same_contrast and num_contrast not in first_pool_means and ci0.get("means_all"):
+        first_pool_means[num_contrast] = {"means": {int(k): v for k, v in ci0["means_all"].items()},
+                                          "stds": {int(k): v for k, v in ci0["stds_all"].items()}}
+    out_image = build_output_path(output_dir, output_name, f"Sim{rs}", subject_img["suffix"],
+                                  "st").replace(".nii.gz", f"_Contrast{num_contrast}.nii.gz")
+    save_image_int16(subject_img.synth_mri, out_image)
+    logger.info("%s==> Save%s synth_mri %s%s%s", GREEN, RESET, BLUE, out_image, RESET)
+    # metrics of this contrast
+    cinfo = dict(subject_img.get("contrast_info") or {})
+    if "contrast_qc" in subject_img:
+        cinfo["qc_pairs"] = subject_img["contrast_qc"].get("pairs")
+    measured = tissue_intensity_stats(subject_img.synth_mri.data, subject_down.label_bin.data)
+    return {
+        "contrast": num_contrast, "image": op.basename(out_image),
+        "label_to_image": transform_params(subject_img.history),
+        "applied_params": subject_img.get("applied_params", []),
+        "contrast_info": cinfo,
+        "tissue_intensity": {tissue_names.get(v, str(v)): st for v, st in measured.items()},
+        "time_s": round(time.time() - t_c, 1),
+    }
+
+
 def generate_one_subject(
     sujname: str,
     label_file: str,
@@ -355,9 +500,14 @@ def generate_one_subject(
         Pooling kernel size for downsampling images and labels, by default=3.
 
     pre_pool_after_preproc_dilate : int, optional
-        label_img = tio.LabelMap(label_file) 
-        name_map_current, label_img = setup_name_map_current(label_name_to_value, preprocessing_target_map, label_img) 
-        
+        If 2, pool by 2 and resample to 0.25 mm after the preprocessing (BigBrain at 0.1 mm), by default=0.
+
+    nb_out_contrast : int, optional
+        Number of synthetic contrasts per pool size, by default=1.
+
+    get_label_only : bool, optional
+        Only save the native resolution labels and the sample info, by default=False.
+
     label_name_few_to_label_name_all : Dict[str, str], optional
         Mapping from short label names to full label names (used for remapping in subregions), by default=None.
 
@@ -366,27 +516,10 @@ def generate_one_subject(
     tio.Subject
         The transformed subject with anomalies included, for post-processing or tracking.
     """
+    resolve_subject_transforms(transforms, label_name_to_value, label_name_few_to_label_name_all, synth_map)
+
+    # Load and preprocess -> anomalies -> spatial transforms
     full_history = {}
-
-    # ---------------------------
-    # Load and preprocess subject
-    # ---------------------------
-    #transforms["preprocessing"] = resolve_transform_anatomies(
-    #    transforms["preprocessing"], label_name_to_value, label_name_few_to_label_name_all
-    #)
-
-    if "anomalies" in transforms:
-        transforms["anomalies"] = resolve_transform_anatomies(
-            transforms["anomalies"], label_name_to_value, label_name_few_to_label_name_all
-        )
-
-    transforms["label_to_image"] = resolve_transform_anatomies(
-        transforms["label_to_image"], label_name_to_value, label_name_few_to_label_name_all, synth_map
-    )
-    transforms["intensity"] = resolve_transform_anatomies(
-        transforms["intensity"], label_name_to_value, label_name_few_to_label_name_all, synth_map
-    )
-
     preprocessed_subject = load_and_preprocess_subject(
         label_file,
         transforms,
@@ -398,152 +531,47 @@ def generate_one_subject(
         label_name_to_value,
         preprocessing_target_map
     )
-    
-    full_history["preprocessing"] = {
-        "history": preprocessed_subject.history,
-        "metrics": preprocessed_subject.get("transforms_metrics", [])
-    }
-    
-    # ------------------------------
-    # Anomalies transform (optional)
-    # ------------------------------
+    full_history["preprocessing"] = stage_history(preprocessed_subject)
+
     subject_anomalies, label_name_to_value = anomalies_subject(
         preprocessed_subject,
         transforms,
         label_name_to_value,
         label_name_few_to_label_name_all
     )
-    
-    full_history["anomalies"] = {
-        "history": subject_anomalies.history,
-        "metrics": subject_anomalies.get("transforms_metrics", [])
-    }
+    full_history["anomalies"] = stage_history(subject_anomalies)
 
-    # ----------------------
-    # Symlink original label
-    # ----------------------
     sym_original(output_dir, output_name, subject_anomalies, label_file)
 
-    # -----------------
-    # Spatial transform
-    # -----------------
     logger.info("%s==>%s Starting %sSpatial%s transforms", GREEN, RESET, BLUE, RESET)
     subject_spatial = transforms["spatial"](subject_anomalies)
-    
-    full_history["spatial"] = {
-        "history": subject_spatial.history,
-        "metrics": subject_spatial.get("transforms_metrics", [])
-    }
+    full_history["spatial"] = stage_history(subject_spatial)
 
-    # ---------------------------------------------------------------
-    # High resolution labels (after the spatial transforms) + metrics
-    # ---------------------------------------------------------------
-    t_stage = time.time()
-    value_to_name = {int(v): k for k, v in label_name_to_value.items()}
-    tissue_names = tissue_names_from(label_name_to_value, synth_map)
-    spacing_hr = tuple(float(v) for v in subject_spatial.label.spacing)
-    has_noles = "__label_without_lesion" in subject_spatial
-    hr_lab = build_output_path(output_dir, output_name, "HRLab", subject_spatial["suffix"], "st")
-    os.makedirs(output_dir, exist_ok=True)
-    subject_spatial.label.save(hr_lab)
-    if has_noles:
-        subject_spatial["__label_without_lesion"].save(
-            build_output_path(output_dir, output_name, "HRLabNoLes", subject_spatial["suffix"], "st"))
-    logger.info("%s==> Save%s HR labels %s%s%s (%.0f s)", GREEN, RESET, BLUE, hr_lab, RESET, time.time() - t_stage)
-    info = {
-        "subject": sujname, "label_file": label_file, "output_name": output_name,
-        "spacing_hr_mm": spacing_hr, "suffix": subject_spatial["suffix"],
-        "transforms": {stage: transform_params(d.get("history")) for stage, d in full_history.items()},
-        "anomaly_params": subject_spatial.get("anomaly_params", []),
-        "anomaly_groups": subject_spatial.get("anomaly_groups", []),
-        "volumes_hr_mm3": label_volumes(subject_spatial.label.data, spacing_hr, value_to_name),
-        "volumes_hr_noles_mm3": (label_volumes(subject_spatial["__label_without_lesion"].data, spacing_hr,
-                                               value_to_name) if has_noles else None),
-        "pools": [],
-    }
-    info_path = build_output_path(output_dir, output_name, "Info", subject_spatial["suffix"], "st").replace(
-        ".nii.gz", ".json")
+    # High resolution labels (after the spatial transforms) + sample info
+    info, info_path = save_hr_labels(subject_spatial, full_history, sujname, label_file, output_name, output_dir,
+                                     label_name_to_value)
     if get_label_only:
         write_info(info_path, info)
         return subject_anomalies
 
+    # Pooled labels and synthetic contrasts, for each pool size
     logger.info("%s==>%s Starting %sDownsampling%s transforms", GREEN, RESET, BLUE, RESET)
     nb_pools = [nb_pool] if isinstance(nb_pool, int) else list(nb_pool)
-
-    lab2img_transform = transforms['label_to_image'].transforms[0]
-    if isinstance(lab2img_transform, RandomLabelsToImageConstraint):
-        # reset: do not keep the constraints of the previous subject
-        lab2img_transform.contrasted_labels = None
-    if "contrasted_lesion_labels" in subject_spatial and isinstance(lab2img_transform, RandomLabelsToImageConstraint):
-        ccc = {}
-        for k, v in subject_spatial.contrasted_lesion_labels.items():
-            newv = [synth_map[vv] for vv in v] if isinstance(v, list) else synth_map[v]
-            ccc[synth_map[k]] = newv
-        transforms['label_to_image'].transforms[0].contrasted_labels = ccc
-
-    csv_metrics = op.join(output_dir, "metrics.csv")
+    set_lesion_contrast_constraints(transforms, subject_spatial, synth_map)
+    tissue_names = tissue_names_from(label_name_to_value, synth_map)
+    lab2img_transform = transforms["label_to_image"].transforms[0]
     same_contrast = bool(getattr(lab2img_transform, "same_contrast_across_pools", False))
     first_pool_means: Dict[int, Dict] = {}  # contrast number -> tissue means / stds of the first pool
     for nb_pool in nb_pools:
         t_pool = time.time()
-        sfx = subject_spatial["suffix"]
-        res_mm = tuple(round(sp * nb_pool, 4) for sp in spacing_hr)
-        rs = res_tag(res_mm[0])  # e.g. 05mm, 1mm
-        # full labels pooled (majority vote), with and without anomalies
-        full_p = pool_mode(subject_spatial.label, nb_pool, nb_pool * 2, rescale_affine_corrected)
-        full_p.save(build_output_path(output_dir, output_name, f"Lab{rs}", sfx, "st"))
-        noles_p = None
-        if has_noles:
-            noles_p = pool_mode(subject_spatial["__label_without_lesion"], nb_pool, nb_pool * 2,
-                                rescale_affine_corrected)
-            noles_p.save(build_output_path(output_dir, output_name, f"LabNoLes{rs}", sfx, "st"))
-        # tissue labels (synth column, with anomalies): 3D majority + 4D partial volumes
-        subject_down = reduce_resolution(synth_map, subject_spatial, nb_pool, noles_pooled=noles_p)
-        subject_down.label_bin.save(build_output_path(output_dir, output_name, f"Tis{rs}", sfx, "st"))
-        save_partial_volumes(subject_down.label, nb_pool,
-                             build_output_path(output_dir, output_name, f"Tis4D{rs}", sfx, "st"))
-        if "lesion_label_values" in subject_spatial:
-            subject_down["anomaly_synth_labels"] = sorted(
-                {int(synth_map.get(int(v), int(v))) for v in subject_spatial["lesion_label_values"]})
-        if "anomaly_groups" in subject_spatial:
-            # one entry per lesion, labels in synth values with their name (role), used by
-            # AnomalyContrastLabelsToImage (host tissue + same-lesion contrast)
-            subject_down["anomaly_lesions"] = anomaly_lesions_synth(
-                subject_spatial["anomaly_groups"], label_name_to_value, synth_map)
-        logger.info("%s==> Save%s labels P%d (%.0f s)", GREEN, RESET, nb_pool, time.time() - t_pool)
-        pool_info = {"pool": nb_pool, "res_mm": res_mm,
-                     "volumes_tissue_mm3": label_volumes(subject_down.label_bin.data, res_mm, tissue_names),
-                     "contrasts": []}
-
+        subject_down, pool_info, rs = save_pooled_labels(subject_spatial, nb_pool, info["spacing_hr_mm"], output_name,
+                                                         output_dir, label_name_to_value, synth_map, tissue_names)
         for num_contrast in range(1, nb_out_contrast + 1):
-            t_c = time.time()
-            logger.info("%s==>%s Starting %sLabel2Image%s P%d contrast %s%d/%d%s", GREEN, RESET, BLUE, RESET,
-                        nb_pool, GREEN, num_contrast, nb_out_contrast, RESET)
-            subject_down["imposed_means"] = first_pool_means.get(num_contrast) if same_contrast else None
-            subject_img = lab2img_postprocessed_qc(subject_down, transforms)
-            ci0 = subject_img.get("contrast_info") or {}
-            if same_contrast and num_contrast not in first_pool_means and ci0.get("means_all"):
-                first_pool_means[num_contrast] = {"means": {int(k): v for k, v in ci0["means_all"].items()},
-                                                  "stds": {int(k): v for k, v in ci0["stds_all"].items()}}
-            out_image = build_output_path(output_dir, output_name, f"Sim{rs}", subject_img["suffix"],
-                                          "st").replace(".nii.gz", f"_Contrast{num_contrast}.nii.gz")
-            save_image_int16(subject_img.synth_mri, out_image)
-            logger.info("%s==> Save%s synth_mri %s%s%s", GREEN, RESET, BLUE, out_image, RESET)
-            # metrics of this contrast
-            cinfo = dict(subject_img.get("contrast_info") or {})
-            if "contrast_qc" in subject_img:
-                cinfo["qc_pairs"] = subject_img["contrast_qc"].get("pairs")
-            measured = tissue_intensity_stats(subject_img.synth_mri.data, subject_down.label_bin.data)
-            c_entry = {
-                "contrast": num_contrast, "image": op.basename(out_image),
-                "label_to_image": transform_params(subject_img.history),
-                "applied_params": subject_img.get("applied_params", []),
-                "contrast_info": cinfo,
-                "tissue_intensity": {tissue_names.get(v, str(v)): st for v, st in measured.items()},
-                "time_s": round(time.time() - t_c, 1),
-            }
+            c_entry = generate_contrast(subject_down, transforms, num_contrast, nb_out_contrast, nb_pool, rs,
+                                        output_name, output_dir, tissue_names,
+                                        first_pool_means if same_contrast else None)
             pool_info["contrasts"].append(c_entry)
-            append_metrics_row(csv_metrics, metrics_row(info, pool_info, c_entry, tissue_names))
+            append_metrics_row(op.join(output_dir, "metrics.csv"), metrics_row(info, pool_info, c_entry, tissue_names))
         pool_info["time_s"] = round(time.time() - t_pool, 1)
         info["pools"].append(pool_info)
         write_info(info_path, info)
