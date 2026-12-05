@@ -4,7 +4,7 @@ import configparser
 import logging
 import os.path as op
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 import torchio as tio
@@ -332,3 +332,13 @@ def get_label_set_config(label_set_num: int, dataset: Dict) -> Tuple[
         preprocessing_target_map
     )
     return args_files_maps
+
+
+def tissue_names_from(label_name_to_value: Dict[str, int], synth_map: Optional[Dict[int, int]]) -> Dict[int, str]:
+    """Synth (tissue) value -> a readable name (first label name of that tissue, or tissueSynth name)."""
+    names = SYNTH_TISSUE_NAMES
+    out = {}
+    for name, v in label_name_to_value.items():
+        t = int(synth_map.get(int(v), int(v))) if synth_map else int(v)
+        out.setdefault(t, names.get(t, name))
+    return out
