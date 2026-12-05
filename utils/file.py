@@ -236,3 +236,17 @@ def get_directories(
             current_dirs = get_directories(current_dirs, current_regex)
 
         return current_dirs
+
+
+# -----------------------------------------------------------------------------
+# Code base paths
+# -----------------------------------------------------------------------------
+REPO_ROOT = op.dirname(op.dirname(op.abspath(__file__)))
+
+
+def resolve_repo_path(path: str) -> str:
+    """Absolute paths are kept; relative ones are relative to the code base (REPO_ROOT, directory of generate.py)."""
+    path = path.strip()
+    if os.path.isabs(path):
+        return path
+    return os.path.join(REPO_ROOT, path)
