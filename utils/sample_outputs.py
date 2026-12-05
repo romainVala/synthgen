@@ -20,6 +20,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import os.path as op
 from typing import Dict, Iterable, List, Optional
 
 import nibabel as nib
@@ -179,3 +180,76 @@ def append_metrics_row(csv_path: str, row: Dict) -> None:
         w.writeheader()
         for r in rows:
             w.writerow({k: r.get(k, "") for k in header})
+
+
+def build_output_path(
+    output_dir: str, output_path: str, prefix: str, suffix: str, short_name: str
+) -> str:
+    """
+    Construct output filename with prefix, suffix, and short_name.
+    """
+    base = op.splitext(op.basename(output_path))[0].replace(".nii", "")
+    name = base if base in short_name else base + short_name
+
+    parts = [p for p in [prefix, name, suffix] if p]
+    filename = "_".join(parts) + ".nii.gz"
+
+    return op.join(output_dir, filename)
+
+
+def res_tag(res: float) -> str:
+    """Resolution tag of the output prefixes: 0.5 -> '05mm', 1 -> '1mm', 0.25 -> '025mm'."""
+    return f"{res:g}".replace(".", "") + "mm"
+
+
+def sym_original(
+    output_dir: str,
+    output_name: str,
+    subject_anomalies: tio.Subject,
+    label_file: str):
+    """
+    Create a symlink to the original label file in the output directory for reference.
+
+    Parameters
+    ----------
+    output_dir : str
+        Output directory where the symlink will be created.
+    output_name : str
+        Base name for the output files.
+    subject_anomalies : tio.Subject
+        The subject after anomaly transforms (used for suffix).
+    label_file : str
+        Path to the original label image file.
+    """
+    # Create output directory and symlink to the original label
+    os.makedirs(output_dir, exist_ok=True)
+    original_file = build_output_path(
+            output_dir, output_name, "Original", subject_anomalies["suffix"], "st"
+        )
+    if not os.path.isfile(original_file):
+        os.symlink(label_file, original_file)
+
+
+def metrics_row(info: Dict, pool_info: Dict, c_entry: Dict, tissue_names: Dict[int, str]) -> Dict:
+    """One flat row (sample, pool, contrast) for metrics.csv."""
+    ci = c_entry["contrast_info"]
+    qc = [q["cnr"] for q in (ci.get("qc_pairs") or []) if q.get("cnr") is not None]
+    row = {
+        "output_name": info["output_name"], "subject": info["subject"], "pool": pool_info["pool"],
+        "res_mm": pool_info["res_mm"][0], "contrast": c_entry["contrast"], "image": c_entry["image"],
+        "anomaly_transforms": "+".join(p.get("transform", "") for p in info["anomaly_params"]),
+        "anomaly_subtypes": "+".join(sorted({str(g.get("subtype", g.get("type"))) for g in info["anomaly_groups"]})),
+        "n_lesions": len(info["anomaly_groups"]),
+        "contrast_method": ci.get("method", ""), "contrast_delta": ci.get("delta", ""),
+        "n_contrast_pairs": len(ci.get("edges", []) or []),
+        "min_cnr": round(min(qc), 3) if qc else "",
+        "time_s": c_entry["time_s"],
+    }
+    for name, vol in pool_info["volumes_tissue_mm3"].items():
+        row[f"vol_{name}"] = vol
+    drawn = ci.get("means_all") or {}
+    for v, m in drawn.items():
+        row[f"mu_{tissue_names.get(int(v), v)}"] = m
+    for name, st in c_entry["tissue_intensity"].items():
+        row[f"img_{name}"] = st["mean"]
+    return row
