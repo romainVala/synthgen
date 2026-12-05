@@ -8,7 +8,9 @@ N lesions, each placed in a *site* drawn from a mixture:
 * ``deep_wm``         : cerebral WM away from the ventricles and the cortex;
 * ``juxtacortical``   : cerebral WM within ``juxta_mm`` of the GM (may touch the GM);
 * ``infratentorial``  : brainstem / cerebellar peduncles / hindbrain WM;
-* ``cortical``        : cortical GM (small).
+* ``cortical``        : cortical GM (small);
+* ``random``          : anywhere in WM / cortical GM / cerebellum (no deep nuclei), uniform
+  over voxels, no orientation — sub-type ``random`` adds spatial variability.
 
 Shapes: the two primitives of :mod:`common.shapes` (deformed ellipsoid / gated
 GRF), except the Dawson lesions which are oriented deformed ellipsoids. One
@@ -36,6 +38,7 @@ MS_GROUPS = {
     "Lat_vent": {"names": ["*lateral_ventricle*"]},
 }
 HOST_GROUPS = ("WM", "GM", "Cereb", "Thal", "deep_nuclei", "MTL")
+RANDOM_TISSUES = ["WM", "GM", "Cereb"]  # all MS target tissues (never the deep grey nuclei)
 DEFAULT_SITES = {"periventricular": 0.3, "deep_wm": 0.25, "juxtacortical": 0.2, "callosal": 0.1,
                  "infratentorial": 0.15, "cortical": 0.0}
 
@@ -74,8 +77,10 @@ class MSLesions(AnomalyTransform):
         "tumefactive": {"sites": {"deep_wm": 0.5, "periventricular": 0.5}, "n_lesions": (1, 3),
                         "radius_mm": (8.0, 20.0), "dawson_proba": 0.0,
                         "shape_modes": {"grf_blob": 0.6, "deformed_ellipsoid": 0.4}},
+        "random": {"sites": {"random": 1.0}, "n_lesions": (5, 40), "radius_mm": (1.0, 6.0),
+                   "dawson_proba": 0.0},
     }
-    ALL_TYPES = ["classic", "periventricular", "juxtacortical_infratentorial", "tumefactive"]
+    ALL_TYPES = ["classic", "periventricular", "juxtacortical_infratentorial", "tumefactive", "random"]
 
     def __init__(self, type="classic", **kwargs):
         preset_init(self, MSLesions, type, kwargs)
@@ -119,6 +124,7 @@ class MSLesions(AnomalyTransform):
             "juxtacortical": wm & (dg <= self.juxta_mm),
             "infratentorial": T.mask(lab, "Infratentorial_WM"),
             "cortical": gm & (distance_to_capped(wm, spacing, 2.0) > 1.0),
+            "random": T.mask(lab, RANDOM_TISSUES),
         }
         return masks, dv
 
@@ -169,6 +175,8 @@ class MSLesions(AnomalyTransform):
                 allowed = T.mask(healthy, ["WM", "GM"])
             elif site == "infratentorial":
                 allowed = T.mask(healthy, ["WM", "Cereb"])
+            elif site == "random":
+                allowed = T.mask(healthy, RANDOM_TISSUES)
             else:
                 allowed = T.mask(healthy, "WM")
             m = (level > 0) & allowed
