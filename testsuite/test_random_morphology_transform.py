@@ -100,6 +100,16 @@ class TestRandomMorphologyTransform:
         assert 0 < (result == 1).sum() < n_before
         assert (result == 2).sum() == n_before - (result == 1).sum()
 
+    def test_morphology_erode_removing_label_raises(self):
+        """An erosion that would remove a label entirely must raise explicitly."""
+        import numpy as np
+        data = np.zeros((10, 10, 10), dtype=np.int64)
+        data[4:6, 4:6, 4:6] = 1
+        with pytest.raises(ValueError, match="removes label 1 entirely"):
+            RandomMorphologyTransform._morphology_erode(
+                data, target_labels=[1], iterations=2, within_labels=2
+            )
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-s"])
