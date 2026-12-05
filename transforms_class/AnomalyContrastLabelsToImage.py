@@ -39,6 +39,9 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
     host_min_fraction : hosts covering less than this fraction of an anomaly are ignored
         (0: every host).
     apply_constraint : False keeps the free draw (comparison), the gaps are still reported.
+    same_contrast_across_pools : generate.py draws the tissue intensities once (first pool) and
+        reuses them for the other pools (``subject["imposed_means"]``); bias / noise / Perlin
+        stay independent draws. Default True (False: one contrast per pool).
     qc / qc_band : CNR of every contrasted pair measured on the final image (generate.py).
 
     Input keys (filled by generate.py): ``anomaly_lesions`` (list of
@@ -59,6 +62,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         qc_band: int = 3,
         qc_min_cnr: Optional[float] = None,
         qc_max_retry: int = 0,
+        same_contrast_across_pools: bool = True,
         verbose_dev: bool = True,
         **kwargs,
     ):
@@ -74,6 +78,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         self.qc_band = qc_band
         self.qc_min_cnr = qc_min_cnr
         self.qc_max_retry = qc_max_retry
+        self.same_contrast_across_pools = same_contrast_across_pools
         configure_logging(dev_mode=verbose_dev, module_name=__name__)
         self.args_names = ["label_key", "image_key", "used_labels", "ignore_background", "discretize",
                            "min_gap", "host_min_fraction", "apply_constraint"]
@@ -95,13 +100,19 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
     def compute_means(self, subject, labels):
         lo, hi = float(self.default_mean[0]), float(self.default_mean[1])
         mu0, stds = {}, {}
+        imposed = subject.get("imposed_means")
         for label in labels:  # free draw (global random stream, as tio.RandomLabelsToImage)
-            mu0[label], stds[label] = self.get_params(label)
+            if imposed and int(label) in imposed["means"]:
+                mu0[label], stds[label] = imposed["means"][int(label)], imposed["stds"][int(label)]
+            else:
+                mu0[label], stds[label] = self.get_params(label)
         lesions = subject.get("anomaly_lesions") or []
         anomaly = sorted({int(v) for les in lesions for v in les["labels"]})
         info = {"lo": lo, "hi": hi, "anomaly_labels": anomaly, "apply_constraint": self.apply_constraint}
         if not anomaly or self.healthy_key not in subject:
             info["method"] = "no_anomaly"
+            info["means_all"] = {int(l): round(float(mu0[l]), 4) for l in labels}
+            info["stds_all"] = {int(l): round(float(stds[l]), 4) for l in labels}
             return mu0, stds, info
         lab = to_discrete(subject[self.discrete_key].data if self.discrete_key in subject
                           else subject[self.label_key].data)
@@ -118,7 +129,9 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         delta = gap_rel * (hi - lo)
         cap = feasible_delta_cap(edges, lo, hi) * 0.999 if edges else float("inf")
         delta_used = min(delta, cap)
-        if self.apply_constraint:
+        if imposed:  # same intensities as the first pool (already constrained there)
+            mu, method = dict(mu0), "imposed_from_first_pool"
+        elif self.apply_constraint:
             mu, method = constrain_means(mu0, anomaly, edges, delta_used, lo, hi, rng)
         else:
             mu, method = dict(mu0), "unconstrained"
@@ -133,6 +146,9 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
             "means": {int(l): round(mu[l], 4) for e in edges for l in e},
             "gaps_free": gaps(mu0, edges), "gaps": gaps(mu, edges),
             "moved": moved, "violations": [list(v) for v in violations],
+            # every tissue (final draw), for the metrics
+            "means_all": {int(l): round(float(mu[l]), 4) for l in labels},
+            "stds_all": {int(l): round(float(stds[l]), 4) for l in labels},
         })
         logger.info("%s[AnomalyContrast]%s delta=%.3f (drawn %.3f, cap %.3f) | %d pairs, %d free violations, "
                     "method=%s, moved %s", BLUE, RESET, delta_used, delta, cap, len(edges),
@@ -147,6 +163,26 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
         label_map = subject[self.label_key].data
         labels = self._labels(label_map)
         mu, stds, info = self.compute_means(subject, labels)
+        if label_map.shape[0] > 1:
+            # partial volumes (float fractions, or uint8 counts with subject["pv_scale"]): rendered here
+            # channel by channel, same model as tio.LabelsToImage (sum_c w_c * N(mu_c, std_c)) without
+            # any full-size 4D float copy (0.5 mm from 0.25 mm labels)
+            scale = float(subject.get("pv_scale") or 1.0)
+            image = torch.zeros(label_map.shape[1:], dtype=torch.float32)
+            for c in labels:
+                if self.ignore_background and c == 0:
+                    continue
+                w = label_map[c]
+                m = w > 0
+                if not bool(m.any()):
+                    continue
+                wv = w[m].float() / scale
+                image[m] += wv * (torch.randn(wv.shape) * stds[c] + mu[c])
+            transformed = subject
+            transformed.add_image(tio.ScalarImage(tensor=image[None], affine=subject[self.label_key].affine),
+                                  self.image_key)
+            transformed["contrast_info"] = info
+            return transformed
         arguments = {
             "label_key": self.label_key,
             "mean": [mu[l] for l in labels],

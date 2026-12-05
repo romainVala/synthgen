@@ -36,6 +36,9 @@ from transforms_class.transformPipeline import TransformPipeline
 from torchio_transform.common.anomaly import AnomalyTransform
 from torchio_transform.synthmri import ANOMALY_TRANSFORMS
 from utils.json import ArrayTensorJSONEncoder
+from utils.sample_outputs import (append_metrics_row, label_volumes, pool_counts, pool_mode, save_image_int16,
+                                  save_partial_volumes,
+                                  tissue_intensity_stats, transform_params, write_info)
 from utils.logger import BLUE, GREEN, RESET, RED, configure_logging
 from utils.file import get_parent_path, get_directories, get_files
 
@@ -338,6 +341,9 @@ def load_config(
     return Config(transforms=transforms, dataset=res_model_config)
 
 
+SYNTH_TISSUE_NAMES: Dict[int, str] = {}
+
+
 def get_label_set_config(label_set_num: int, dataset: Dict) -> Tuple[
     str,  # label_set_name
     List[str],  # subject_files
@@ -386,6 +392,10 @@ def get_label_set_config(label_set_num: int, dataset: Dict) -> Tuple[
     df = pd.read_csv(dataset["labels_csv"], comment="#")
 
     label_name_to_value = {ll["Name"]: int(ll[synth_col]) for _, ll in df.iterrows() if not pd.isna(ll[synth_col])}
+    if "tissueSynth_Name" in df.columns:  # readable names of the tissue values (metrics)
+        SYNTH_TISSUE_NAMES.clear()
+        SYNTH_TISSUE_NAMES.update({int(r["tissueSynth"]): str(r["tissueSynth_Name"]) for _, r in df.iterrows()
+                                   if not pd.isna(r["tissueSynth"])})
 
     #TODO make it specific in the config not in the code
     if synth_col=='label' : #quick bad hack to know we have new csv AllenLabel
@@ -443,23 +453,6 @@ def get_label_set_config(label_set_num: int, dataset: Dict) -> Tuple[
 # -----------------------------------------------------------------------------
 # Utility Functions
 # -----------------------------------------------------------------------------
-
-
-def get_transfo_short_name(info_dict: dict, order_str: str) -> str:
-    """Generate a short code from a transform order string."""
-    order = info_dict.get(order_str, "")
-    parts = order.split("_")
-    return "".join(p[:3] for p in parts)
-
-
-def add_prefix_to_filenames(
-    file_names: Union[str, Sequence[str]], prefix: str
-) -> List[str]:
-    """
-    Prepend a prefix to the basename of each file path.
-    """
-    paths = [file_names] if isinstance(file_names, str) else list(file_names)
-    return [op.join(op.dirname(p), f"{prefix}{op.basename(p)}") for p in paths]
 
 
 def rescale_affine_corrected(
@@ -580,120 +573,6 @@ def pool_remap(
 # -----------------------------------------------------------------------------
 # History Recording
 # -----------------------------------------------------------------------------
-
-
-def _serialize_history_entry(entry) -> dict:
-    """Convert a history entry (dict or transform object) to a plain serializable dict."""
-    if isinstance(entry, dict):
-        return {k: str(v) if callable(v) else v for k, v in entry.items()}
-    # TorchIO transform object
-    name = entry.name
-    params = {"name": name}
-    for arg in entry.args_names:
-        v = getattr(entry, arg, None)
-        params[arg] = str(v) if callable(v) else v
-    return params
-
-
-def record_history(
-    sample: tio.Subject, idx: Optional[int] = None
-) -> Dict[str, Union[List, str]]:
-    """
-    Extract TorchIO transform history and metrics into a dict.
-    Also includes per-stage history from full_history (preprocessing, anomalies,
-    spatial, downsampling, label_to_image_intensity) when available.
-    """
-    infos: Dict[str, Union[List, str]] = {}
-
-    # Get history
-    is_batch = not isinstance(sample, tio.Subject)
-    history = sample.get("history", []) if is_batch else sample.history
-    if not history:
-        return {}
-
-    metrics = (
-        sample.transforms_metrics if is_batch else sample.get("transforms_metrics", [])
-    )
-
-    # Select single entry if batch
-    relevant_history = history[idx] if is_batch else history
-    relevant_metrics = metrics[idx] if is_batch else metrics
-
-    # Flatten nested metric lists
-    if len(relevant_metrics) == 1 and isinstance(relevant_metrics[0], list):
-        relevant_metrics = relevant_metrics[0]
-
-    infos["history"] = relevant_history
-    infos["metrics"] = relevant_metrics
-
-    # Build a reproducible dict of each transform's parameters
-    order = []
-    counts: Dict[str, int] = {}
-    for entry in relevant_history:
-        name = entry["name"] if isinstance(entry, dict) else entry.name
-        params = {}
-        items = (
-            entry.items()
-            if isinstance(entry, dict)
-            else [(arg, getattr(entry, arg, None)) for arg in entry.args_names]
-        )
-        for k, v in items:
-            params[k] = str(v) if callable(v) else v
-        key = f"T_{name}"
-        counts[key] = counts.get(key, 0) + 1
-        suffix = f"_{counts[key]}" if counts[key] > 1 else ""
-        infos[f"{key}{suffix}"] = commentjson.dumps(params, cls=ArrayTensorJSONEncoder)
-        order.append(name)
-
-    infos["order"] = "_".join(order)
-
-    if "anomaly_type" in sample:
-        infos["order"] += f'_Ano{sample["anomaly_type"]}'
-
-    # -----------------------------------------------------------------------
-    # Per-stage full_history (preprocessing, anomalies, spatial, …)
-    # -----------------------------------------------------------------------
-    full_history = getattr(sample, "full_history", None)
-    if full_history:
-        for stage_name, stage_data in full_history.items():
-            stage_history = stage_data.get("history", [])
-            stage_metrics = stage_data.get("metrics", [])
-            # Flatten nested metric lists
-            if len(stage_metrics) == 1 and isinstance(stage_metrics[0], list):
-                stage_metrics = stage_metrics[0]
-
-            # Serialize history entries to plain dicts before JSON-dumping
-            serializable_history = [_serialize_history_entry(e) for e in stage_history]
-            infos[f"stage_{stage_name}_history"] = commentjson.dumps(
-                serializable_history, cls=ArrayTensorJSONEncoder
-            )
-            infos[f"stage_{stage_name}_metrics"] = commentjson.dumps(
-                stage_metrics, cls=ArrayTensorJSONEncoder
-            )
-            # Per-transform details for this stage
-            stage_counts: Dict[str, int] = {}
-            for entry in stage_history:
-                name = entry["name"] if isinstance(entry, dict) else entry.name
-                params = {}
-                items = (
-                    entry.items()
-                    if isinstance(entry, dict)
-                    else [(arg, getattr(entry, arg, None)) for arg in entry.args_names]
-                )
-                for k, v in items:
-                    params[k] = str(v) if callable(v) else v
-                key = f"stage_{stage_name}_T_{name}"
-                stage_counts[key] = stage_counts.get(key, 0) + 1
-                sfx = f"_{stage_counts[key]}" if stage_counts[key] > 1 else ""
-                infos[f"{key}{sfx}"] = commentjson.dumps(params, cls=ArrayTensorJSONEncoder)
-
-    # Add image path in csv
-    for image_key in sample.keys():
-        if isinstance(sample[image_key], tio.data.image.LabelMap):
-            # Needed because label CombinedLesionTransform
-            # Add a str attribute to torchio subject
-            infos[f"input_path_{image_key}"] = str(sample[image_key].path)
-    return infos
 
 
 # -----------------------------------------------------------------------------
@@ -975,10 +854,20 @@ def anomaly_lesions_synth(anomaly_groups: List[Dict], label_name_to_value: Dict[
     return out
 
 
+def remap_values(data: torch.Tensor, mapping: Dict[int, int]) -> torch.Tensor:
+    """Label values remapped through a lookup table (values absent from the map kept)."""
+    d = data.long()
+    lut = torch.arange(int(max(int(d.max()), max(mapping))) + 1)
+    for k, v in mapping.items():
+        lut[int(k)] = int(v)
+    return lut[d].to(data.dtype)
+
+
 def reduce_resolution(
     target_map: Dict[int, int],
     subject_spatial: tio.Subject,
-    nb_pool: int
+    nb_pool: int,
+    noles_pooled: Optional[tio.LabelMap] = None,
 ) -> Tuple[tio.Subject, tio.LabelMap]:
     """
     Downsample (pool) a subject's label map and remap labels if needed.
@@ -996,22 +885,29 @@ def reduce_resolution(
     Returns:
         subject_down: subject torchio avec labels poolés
     """
-    # Remap target, only if needed
-    if target_map is None:
-        target_image = subject_spatial.label
-    else:
-        if list(target_map.keys()) == list(target_map.values()): #identity stil nothing to do
-            target_image = subject_spatial.label
-        else:
-            target_image = tio.RemapLabels(target_map)(subject_spatial.label)
-
-    # Pool labels and remap
-    # ---------------------
-    label_bin, label_4d = pool_remap(target_image, pooling_size=nb_pool, ensure_multiple=nb_pool*2)
+    # Remap to the tissue values (lookup table: fast at 0.25 mm) and pool: uint8 voxel counts per
+    # tissue (partial volumes = counts / p^3, no float one-hot at full resolution), majority label
+    img = tio.EnsureShapeMultiple(nb_pool * 2)(subject_spatial.label)
+    lab = img.data[0]
+    if target_map is not None and list(target_map.keys()) != list(target_map.values()):
+        lab = remap_values(lab, target_map)
+    n_channels = int(lab.max()) + 1
+    counts = pool_counts(lab, nb_pool, n_channels)
+    shape = np.array(lab.shape)
+    new_affine = rescale_affine_corrected(img.affine, shape, nib.affines.voxel_sizes(img.affine) * nb_pool,
+                                          shape // nb_pool)
+    label_4d = tio.LabelMap(tensor=counts, affine=new_affine)
+    label_bin = tio.LabelMap(tensor=counts.argmax(dim=0, keepdim=True).to(torch.int16), affine=new_affine)
     subject_down = tio.Subject(label=label_4d, label_bin=label_bin)
+    subject_down["pv_scale"] = nb_pool ** 3  # label = uint8 counts, fractions = label / pv_scale
 
-    # Down sample the label without lesion too
-    if "__label_without_lesion" in subject_spatial:
+    # Down sample the label without lesion too (tissue values, for the anomaly contrast)
+    if noles_pooled is not None:
+        lut = noles_pooled.data.clone()
+        if target_map is not None:
+            lut = remap_values(noles_pooled.data, target_map)
+        subject_down.add_image(tio.LabelMap(tensor=lut, affine=label_bin.affine), "__label_without_lesionLowRes")
+    elif "__label_without_lesion" in subject_spatial:
         if target_map is None:
             target_image = subject_spatial.__label_without_lesion
         else:
@@ -1283,32 +1179,10 @@ def sym_original(
     # Create output directory and symlink to the original label
     os.makedirs(output_dir, exist_ok=True)
     original_file = build_output_path(
-            output_dir, output_name, "Original", subject_anomalies["suffix"], "test"
+            output_dir, output_name, "Original", subject_anomalies["suffix"], "st"
         )
     if not os.path.isfile(original_file):
         os.symlink(label_file, original_file)
-
-def write_subject(out_image: str, info1: Dict[str, Union[List, str]]):
-    """
-    Write the transform history and metadata for a subject to a CSV file.
-
-    Parameters
-    ----------
-    out_image : str
-        Path to the output image file (used to derive CSV path).
-    transforms : dict
-        Dictionary of transforms (not used directly, but included for compatibility).
-    info1 : dict
-        Dictionary of transform history and metadata to write.
-    """
-    # -----------------
-    # Write history CSV
-    # -----------------
-    csv_path = out_image.replace(".nii.gz", ".csv").replace("Sim", "CSV")
-
-    with open(csv_path, "w", encoding="utf-8") as csvfile:
-        writer = csv.writer(csvfile)
-        writer.writerows(info1.items())
 
 def lab2img_postprocessed(
     subject_synth: tio.Subject,
@@ -1363,7 +1237,7 @@ def log_contrast_qc(subject_img: tio.Subject, band: int = 3) -> List[dict]:
     info = subject_img.get("contrast_info")
     if not info or not info.get("edges"):
         return []
-    labels = to_discrete(subject_img["label"].data)
+    labels = to_discrete(subject_img["label_bin"].data if "label_bin" in subject_img else subject_img["label"].data)
     qc = contrast_qc(subject_img["synth_mri"].data, labels, [tuple(e) for e in info["edges"]], band=band)
     rose = info.get("rose_k")
     logger.info("%s[ContrastQC]%s delta=%.3f%s  (CNR = |median_i - median_j| / sigma_band)", BLUE, RESET,
@@ -1380,6 +1254,11 @@ def log_contrast_qc(subject_img: tio.Subject, band: int = 3) -> List[dict]:
 def lab2img_postprocessed_qc(subject_down: tio.Subject, transforms: Dict[str, tio.Transform]) -> tio.Subject:
     """lab2img + intensity, then contrast QC; optional re-draw if a pair is below qc_min_cnr."""
     t = transforms["label_to_image"].transforms[0]
+    if subject_down.get("pv_scale") and not isinstance(t, AnomalyContrastLabelsToImage) \
+            and subject_down.label.data.dtype == torch.uint8:
+        # partial volumes as float fractions for the label-to-image transforms that need them
+        subject_down.label.set_data(subject_down.label.data.float() / subject_down["pv_scale"])
+        subject_down["pv_scale"] = None
     if not isinstance(t, (GraphContrastLabelsToImage, AnomalyContrastLabelsToImage)) or not t.qc:
         return lab2img_postprocessed(subject_down, transforms, None)
     for attempt in range(t.qc_max_retry + 1):
@@ -1395,119 +1274,6 @@ def lab2img_postprocessed_qc(subject_down: tio.Subject, transforms: Dict[str, ti
     return subject_img
 
 
-def generation_output_infos(
-    subject_img: tio.Subject,
-    output_dir: str,
-    output_name: str,
-    subject_spatial: tio.Subject,
-    add_subregions: bool,
-    label_name_to_value: Dict[str, int],
-    subject_anomalies: tio.Subject,
-    label_file: str,
-    sujname: str,
-    nb_pool: int,
-    subject_down: tio.Subject
-):
-    """
-    Save output files and metadata for a generated synthetic subject.
-
-    This function saves label maps, 4D label maps, high-resolution labels, anomaly maps, and metadata CSVs as needed.
-
-    Parameters
-    ----------
-    subject_img : tio.Subject
-        The subject with synthetic image.
-    output_dir : str
-        Output directory for saving files.
-    output_name : str
-        Base name for output files.
-    subject_spatial : tio.Subject
-        Subject after spatial transforms.
-    add_subregions : bool
-        Whether subregion labels were added.
-    label_name_to_value : dict
-        Mapping from region names to label values.
-    subject_anomalies : tio.Subject
-        Subject after anomaly transforms.
-    label_file : str
-        Path to the original label image file.
-    sujname : str
-        Subject name (used for anomaly map naming).
-    subject_down : tio.Subject
-        Subject after downsampling (used for low-resolution label saving).
-    """
-    # ------------------------
-    # Record transform history
-    # ------------------------
-    info1 = record_history(subject_img)
-
-    short_name = "st"
-    # info1.pop("history", None)
-
-    # ---------------
-    # Prepare outputs
-    # ---------------
-    if not os.path.isdir(output_dir):
-        os.makedirs(output_dir)
-
-    out_label = build_output_path(
-        output_dir, output_name, f"Lab-P{nb_pool}", subject_img["suffix"], short_name
-    )
-    out_lab4d = build_output_path(
-        output_dir, output_name, f"4DLab-P{nb_pool}", subject_img["suffix"], short_name
-    )
-
-    out_labHighRes = build_output_path(
-        output_dir, output_name, "HRLab", subject_img["suffix"], short_name
-    )
-
-    subject_down.label_bin.save(out_label)
-    if "__label_without_lesionLowRes" in subject_down:
-        out_label_nolesLR = build_output_path(
-            output_dir, output_name, f"LowResNoLes_lab-P{nb_pool}", subject_img["suffix"], short_name
-        )
-        subject_down.__label_without_lesionLowRes.save(out_label_nolesLR)
-        
-    subject_img.label.save(out_lab4d)
-
-    if not os.path.isfile(out_labHighRes):
-        subject_spatial["label"].save(out_labHighRes)
-    logger.info("%s==> Save%s label_bin %s%s%s", GREEN, RESET, BLUE, out_label, RESET)
-    #logger.info("%s==> Save%s label_4d  %s%s%s", GREEN, RESET, BLUE, out_lab4d, RESET)
-    #logger.info("%s==> Save%s label     %s%s%s", GREEN, RESET, BLUE, out_labHighRes, RESET)
-
-    if add_subregions:
-        output_csv_label = build_output_path(
-            output_dir, output_name, "Names", subject_img["suffix"], short_name)
-        if not os.path.isfile(output_csv_label):
-            output_csv_label = output_csv_label.replace(".nii.gz", ".csv")
-            dff = pd.DataFrame(label_name_to_value.items(), columns=['Name', 'Label'])
-            dff.to_csv(output_csv_label, index=False)
-
-    if "lesion_label_values" in subject_anomalies:
-        ano_path = build_output_path(
-            output_dir, output_name, f"Ano-P{nb_pool}", subject_img["suffix"], short_name
-        )
-        subject_anomalies["label"].save(ano_path)
-        logger.info("%s==> Save%s anomalies label %s%s%s", GREEN, RESET, BLUE, ano_path, RESET)
-        add_anomalies_map(sujname, subject_anomalies, output_dir, label_file)
-
-    # Case where we want to save the label without lesion
-    if "__label_without_lesion" in subject_spatial:
-        out_label_noles = build_output_path(
-            output_dir, output_name, "NoLes_lab", subject_img["suffix"], short_name
-        )
-        if not os.path.isfile(out_label_noles):
-            subject_spatial["__label_without_lesion"].save(out_label_noles)
-            logger.info("%s==> Saved%s label without lesion %s%s%s", GREEN, RESET, BLUE, out_label_noles, RESET)
-
-    out_image = build_output_path(
-        output_dir, output_name, f"Sim-P{nb_pool}", subject_img["suffix"], short_name
-    )
-    write_subject(out_image, info1)
-    return out_image
-        
-        
 def generate_one_subject(
     sujname: str,
     label_file: str,
@@ -1650,35 +1416,40 @@ def generate_one_subject(
         "metrics": subject_spatial.get("transforms_metrics", [])
     }
 
-    # If only label output is requested
+    # ---------------------------------------------------------------
+    # High resolution labels (after the spatial transforms) + metrics
+    # ---------------------------------------------------------------
+    t_stage = time.time()
+    value_to_name = {int(v): k for k, v in label_name_to_value.items()}
+    tissue_names = tissue_names_from(label_name_to_value, synth_map)
+    spacing_hr = tuple(float(v) for v in subject_spatial.label.spacing)
+    has_noles = "__label_without_lesion" in subject_spatial
+    hr_lab = build_output_path(output_dir, output_name, "HRLab", subject_spatial["suffix"], "st")
+    os.makedirs(output_dir, exist_ok=True)
+    subject_spatial.label.save(hr_lab)
+    if has_noles:
+        subject_spatial["__label_without_lesion"].save(
+            build_output_path(output_dir, output_name, "HRLabNoLes", subject_spatial["suffix"], "st"))
+    logger.info("%s==> Save%s HR labels %s%s%s (%.0f s)", GREEN, RESET, BLUE, hr_lab, RESET, time.time() - t_stage)
+    info = {
+        "subject": sujname, "label_file": label_file, "output_name": output_name,
+        "spacing_hr_mm": spacing_hr, "suffix": subject_spatial["suffix"],
+        "transforms": {stage: transform_params(d.get("history")) for stage, d in full_history.items()},
+        "anomaly_params": subject_spatial.get("anomaly_params", []),
+        "anomaly_groups": subject_spatial.get("anomaly_groups", []),
+        "volumes_hr_mm3": label_volumes(subject_spatial.label.data, spacing_hr, value_to_name),
+        "volumes_hr_noles_mm3": (label_volumes(subject_spatial["__label_without_lesion"].data, spacing_hr,
+                                               value_to_name) if has_noles else None),
+        "pools": [],
+    }
+    info_path = build_output_path(output_dir, output_name, "Info", subject_spatial["suffix"], "st").replace(
+        ".nii.gz", ".json")
     if get_label_only:
-        out_label = build_output_path(
-            output_dir, output_name, "Lab", subject_spatial["suffix"], "test"
-        )
-        subject_spatial.label.save(out_label)
-        logger.info(
-            "%s==> Save%s label only output %s%s%s",
-            GREEN,
-            RESET,
-            BLUE,
-            out_label,
-            RESET,
-        )
-        if "__label_without_lesion" in subject_spatial:  # healthy tissue in the same (deformed) geometry
-            out_noles = build_output_path(output_dir, output_name, "LabNoLes", subject_spatial["suffix"], "test")
-            subject_spatial["__label_without_lesion"].save(out_noles)
-            logger.info("%s==> Save%s healthy label %s%s%s", GREEN, RESET, BLUE, out_noles, RESET)
-        if "anomaly_params" in subject_anomalies:
-            logger.info("Anomaly params: %s", subject_anomalies["anomaly_params"])
+        write_info(info_path, info)
         return subject_anomalies
 
     logger.info("%s==>%s Starting %sDownsampling%s transforms", GREEN, RESET, BLUE, RESET)
-    if isinstance(nb_pool,int):
-        nb_pools = [nb_pool]
-    elif isinstance(nb_pool,list):
-        nb_pools = nb_pool
-    else:
-        qsdf_bad_type_will_not_happen
+    nb_pools = [nb_pool] if isinstance(nb_pool, int) else list(nb_pool)
 
     lab2img_transform = transforms['label_to_image'].transforms[0]
     if isinstance(lab2img_transform, RandomLabelsToImageConstraint):
@@ -1686,23 +1457,33 @@ def generate_one_subject(
         lab2img_transform.contrasted_labels = None
     if "contrasted_lesion_labels" in subject_spatial and isinstance(lab2img_transform, RandomLabelsToImageConstraint):
         ccc = {}
-        for k,v in subject_spatial.contrasted_lesion_labels.items():
-            if isinstance(v,list):
-                newv = [synth_map[vv] for vv in v]
-            else:
-                newv = synth_map[v]
-            ccc[synth_map[k]]=newv
+        for k, v in subject_spatial.contrasted_lesion_labels.items():
+            newv = [synth_map[vv] for vv in v] if isinstance(v, list) else synth_map[v]
+            ccc[synth_map[k]] = newv
         transforms['label_to_image'].transforms[0].contrasted_labels = ccc
-        print(f'previous was {subject_spatial.contrasted_lesion_labels} ')
-        print(f'After synth map  constrasted set to label_to_image {ccc}')
 
-
-
+    csv_metrics = op.join(output_dir, "metrics.csv")
+    same_contrast = bool(getattr(lab2img_transform, "same_contrast_across_pools", False))
+    first_pool_means: Dict[int, Dict] = {}  # contrast number -> tissue means / stds of the first pool
     for nb_pool in nb_pools:
-        #subject_down = reduce_resolution(target_map, subject_spatial, nb_pool)
-        subject_down = reduce_resolution(synth_map, subject_spatial, nb_pool)
+        t_pool = time.time()
+        sfx = subject_spatial["suffix"]
+        res_mm = tuple(round(sp * nb_pool, 4) for sp in spacing_hr)
+        rs = res_tag(res_mm[0])  # e.g. 05mm, 1mm
+        # full labels pooled (majority vote), with and without anomalies
+        full_p = pool_mode(subject_spatial.label, nb_pool, nb_pool * 2, rescale_affine_corrected)
+        full_p.save(build_output_path(output_dir, output_name, f"Lab{rs}", sfx, "st"))
+        noles_p = None
+        if has_noles:
+            noles_p = pool_mode(subject_spatial["__label_without_lesion"], nb_pool, nb_pool * 2,
+                                rescale_affine_corrected)
+            noles_p.save(build_output_path(output_dir, output_name, f"LabNoLes{rs}", sfx, "st"))
+        # tissue labels (synth column, with anomalies): 3D majority + 4D partial volumes
+        subject_down = reduce_resolution(synth_map, subject_spatial, nb_pool, noles_pooled=noles_p)
+        subject_down.label_bin.save(build_output_path(output_dir, output_name, f"Tis{rs}", sfx, "st"))
+        save_partial_volumes(subject_down.label, nb_pool,
+                             build_output_path(output_dir, output_name, f"Tis4D{rs}", sfx, "st"))
         if "lesion_label_values" in subject_spatial:
-            # anomaly labels in synth values, used by GraphContrastLabelsToImage
             subject_down["anomaly_synth_labels"] = sorted(
                 {int(synth_map.get(int(v), int(v))) for v in subject_spatial["lesion_label_values"]})
         if "anomaly_groups" in subject_spatial:
@@ -1710,274 +1491,86 @@ def generate_one_subject(
             # AnomalyContrastLabelsToImage (host tissue + same-lesion contrast)
             subject_down["anomaly_lesions"] = anomaly_lesions_synth(
                 subject_spatial["anomaly_groups"], label_name_to_value, synth_map)
-
-        full_history["downsampling"] = {
-            "history": subject_down.history,
-            "metrics": subject_down.get("transforms_metrics", [])
-        }
-
-        # -----------------------
-        # Label 2 image transform
-        # -----------------------
-        logger.info(
-            "%s==>%s Starting %sLabel2Image%s transforms contrast %s%s/%s%s", GREEN, RESET, BLUE, RESET, GREEN, 1, nb_out_contrast, RESET
-        )
-
-        # synth_map convertion contrasted_lesion_labels
-
+        logger.info("%s==> Save%s labels P%d (%.0f s)", GREEN, RESET, nb_pool, time.time() - t_pool)
+        pool_info = {"pool": nb_pool, "res_mm": res_mm,
+                     "volumes_tissue_mm3": label_volumes(subject_down.label_bin.data, res_mm, tissue_names),
+                     "contrasts": []}
 
         for num_contrast in range(1, nb_out_contrast + 1):
-            #subject_img = lab2img_postprocessed(subject_down, transforms, synth_map)
+            t_c = time.time()
+            logger.info("%s==>%s Starting %sLabel2Image%s P%d contrast %s%d/%d%s", GREEN, RESET, BLUE, RESET,
+                        nb_pool, GREEN, num_contrast, nb_out_contrast, RESET)
+            subject_down["imposed_means"] = first_pool_means.get(num_contrast) if same_contrast else None
             subject_img = lab2img_postprocessed_qc(subject_down, transforms)
-            if "contrast_qc" in subject_img:
-                # written in the generation json as stage_contrast_qc_metrics
-                full_history["contrast_qc"] = {"history": [], "metrics": [subject_img["contrast_qc"]]}
-            full_history["label_to_image_intensity"] = {
-                "history": subject_img.history,
-                "metrics": subject_img.get("transforms_metrics", [])
-            }
-            subject_img.full_history = full_history
-
-            if num_contrast == 1:
-                out_image = generation_output_infos(
-                    subject_img,
-                    output_dir,
-                    output_name,
-                    subject_spatial,
-                    add_subregions,
-                    label_name_to_value,
-                    subject_anomalies,
-                    label_file,
-                    sujname,
-                    nb_pool,
-                    subject_down
-                )
-
-            # Replace "_ContrastN.nii.gz" or ".nii.gz" with the new contrast suffix
-            out_image = re.sub(r'_Contrast\d+\.nii\.gz|\.nii\.gz', f'_Contrast{num_contrast}.nii.gz', out_image)
-
-            subject_img.synth_mri.save(out_image)
+            ci0 = subject_img.get("contrast_info") or {}
+            if same_contrast and num_contrast not in first_pool_means and ci0.get("means_all"):
+                first_pool_means[num_contrast] = {"means": {int(k): v for k, v in ci0["means_all"].items()},
+                                                  "stds": {int(k): v for k, v in ci0["stds_all"].items()}}
+            out_image = build_output_path(output_dir, output_name, f"Sim{rs}", subject_img["suffix"],
+                                          "st").replace(".nii.gz", f"_Contrast{num_contrast}.nii.gz")
+            save_image_int16(subject_img.synth_mri, out_image)
             logger.info("%s==> Save%s synth_mri %s%s%s", GREEN, RESET, BLUE, out_image, RESET)
-            if subject_img.get("contrast_info") is not None:
-                # intensities drawn per class, hosts, contrasted pairs and gaps (QC / planches)
-                info_path = out_image.replace("Sim-P", "ContrastInfo-P").replace(".nii.gz", ".json")
-                info = dict(subject_img["contrast_info"])
-                if "contrast_qc" in subject_img:
-                    info["qc_pairs"] = subject_img["contrast_qc"].get("pairs")
-                with open(info_path, "w") as f:
-                    json.dump(info, f, indent=1, cls=ArrayTensorJSONEncoder)
-
-def _is_empty_or_missing(path: str) -> bool:
-    return (not os.path.exists(path)) or os.path.getsize(path) == 0
-
-
-def _load_labelmap_with_retries(
-    path: str, retries: int = 20, delay: float = 0.25
-) -> tio.LabelMap:
-    """
-    Attempt to load a label map from disk, with retries in case of read failure or missing file.
-
-    Parameters
-    ----------
-    path : str
-        Path to the .nii.gz file to load as a label map.
-    retries : int, optional
-        Maximum number of retry attempts (default is 20).
-    delay : float, optional
-        Delay in seconds between retries (default is 0.25).
-
-    Returns
-    -------
-    tio.LabelMap
-        The loaded label map.
-
-    Raises
-    ------
-    Exception
-        Re-raises the last exception encountered during loading, if all retries fail.
-
-    RuntimeError
-        If no exception occurred but the file could not be loaded after all retries.
-
-    """
-    last_err = None
-    for _ in range(retries):
-        try:
-            if _is_empty_or_missing(path):
-                # Still empty or missing -> wait and retry
-                time.sleep(delay)
-                continue
-            return tio.LabelMap(path)
-
-        except Exception as e:  # catch all exceptions during loading
-            last_err = e
-            time.sleep(delay)
-
-    if last_err is not None:
-        raise last_err
-
-    raise RuntimeError(f"Failed to load label map at {path} after retries")
+            # metrics of this contrast
+            cinfo = dict(subject_img.get("contrast_info") or {})
+            if "contrast_qc" in subject_img:
+                cinfo["qc_pairs"] = subject_img["contrast_qc"].get("pairs")
+            measured = tissue_intensity_stats(subject_img.synth_mri.data, subject_down.label_bin.data)
+            c_entry = {
+                "contrast": num_contrast, "image": op.basename(out_image),
+                "label_to_image": transform_params(subject_img.history),
+                "applied_params": subject_img.get("applied_params", []),
+                "contrast_info": cinfo,
+                "tissue_intensity": {tissue_names.get(v, str(v)): st for v, st in measured.items()},
+                "time_s": round(time.time() - t_c, 1),
+            }
+            pool_info["contrasts"].append(c_entry)
+            append_metrics_row(csv_metrics, metrics_row(info, pool_info, c_entry, tissue_names))
+        pool_info["time_s"] = round(time.time() - t_pool, 1)
+        info["pools"].append(pool_info)
+        write_info(info_path, info)
+    return subject_anomalies
 
 
-def _atomic_save_labelmap(tensor: torch.Tensor, affine, final_path: str) -> None:
-    """
-    Save a labelmap atomically by writing to a temporary file and replacing the target.
-
-    Parameters
-    ----------
-    tensor : torch.Tensor
-        Labelmap tensor to save. Can be 3D or 4D; a channel dimension is added if missing.
-
-    affine : array-like
-        Affine transformation matrix associated with the image.
-
-    final_path : str
-        Destination path for the final .nii.gz file. A temporary file is created
-        and atomically renamed to this path.
-
-    Notes
-    -----
-    Uses a temporary file with process ID and UUID to avoid collisions.
-    Ensures atomic replacement on the same filesystem.
-
-    """
-    tmp_path = f"{final_path}.tmp-{os.getpid()}-{uuid.uuid4().hex}.nii.gz"
-
-    if tensor.ndim == 3:
-        tensor = tensor.unsqueeze(0)
-
-    tio.LabelMap(tensor=tensor, affine=affine).save(tmp_path)
-    logger.info("%s==> Save%s temporary file %s%s%s", GREEN, RESET, BLUE, tmp_path, RESET)
-
-    # Replace atomic in the file system
-    os.replace(tmp_path, final_path)
+def res_tag(res: float) -> str:
+    """Resolution tag of the output prefixes: 0.5 -> '05mm', 1 -> '1mm', 0.25 -> '025mm'."""
+    return f"{res:g}".replace(".", "") + "mm"
 
 
-# --- Parallel safe block ---
-def add_mask_safely(subject_anomalies: dict, anomalies_path: str, mask: torch.Tensor):
-    """
-    Safely add an anomaly mask to the anomaly map on disk, with file locking.
-
-    Parameters
-    ----------
-    subject_anomalies : dict
-        Dictionary containing the subject's data. Must include
-        ``subject_anomalies['label']`` as a ``tio.LabelMap``.
-
-    anomalies_path : str
-        Path to the final anomaly map (.nii.gz).
-
-    mask : torch.Tensor
-        Anomaly mask to add. Shape must match the label map
-        (3D or 4D with leading channel dimension).
-        Converted internally to ``torch.int16``.
-
-    Raises
-    ------
-    ValueError
-        If the mask shape does not match the base anomaly map.
-
-    RuntimeError
-        If the file lock cannot be acquired within the timeout.
-
-    """
-    if mask.ndim == 3:
-        mask = mask.unsqueeze(0)
-    mask = mask.to(dtype=torch.int16)
-
-    # Lock file (only one process at a time on this path)
-    lock = FileLock(anomalies_path + ".lock")
-    try:
-        # Increase timeout if necessary when many jobs are writing to the same file
-        with lock.acquire(timeout=600):
-            # Current effect
-            # zero if the file does not exist (or is empty), otherwise load with retries
-            if _is_empty_or_missing(anomalies_path):
-                base = torch.zeros_like(
-                    subject_anomalies["label"].data, dtype=torch.int16
-                )
-                affine = subject_anomalies["label"].affine
-
-            else:
-                lm = _load_labelmap_with_retries(anomalies_path)
-                base = lm.data.to(dtype=torch.int16)
-                affine = lm.affine
-
-            # Safety: aligning the shapes
-            if base.shape != mask.shape:
-                raise ValueError(
-                    f"Shape mismatch: base {tuple(base.shape)} vs mask {tuple(mask.shape)}"
-                )
-
-            # Atomic save
-            _atomic_save_labelmap(base + mask, affine, anomalies_path)
-
-    except Timeout as e:
-        raise RuntimeError(f"Lock timeout on {anomalies_path}") from e
+def tissue_names_from(label_name_to_value: Dict[str, int], synth_map: Optional[Dict[int, int]]) -> Dict[int, str]:
+    """Synth (tissue) value -> a readable name (first label name of that tissue, or tissueSynth name)."""
+    names = SYNTH_TISSUE_NAMES
+    out = {}
+    for name, v in label_name_to_value.items():
+        t = int(synth_map.get(int(v), int(v))) if synth_map else int(v)
+        out.setdefault(t, names.get(t, name))
+    return out
 
 
-def add_anomalies_map(
-    subject_name: str, subject_anomalies: tio.Subject, output_dir, label_file
-):
-    """
-    Add an anomaly mask to the anomaly map for a given subject, and save label file if needed.
+def metrics_row(info: Dict, pool_info: Dict, c_entry: Dict, tissue_names: Dict[int, str]) -> Dict:
+    """One flat row (sample, pool, contrast) for metrics.csv."""
+    ci = c_entry["contrast_info"]
+    qc = [q["cnr"] for q in (ci.get("qc_pairs") or []) if q.get("cnr") is not None]
+    row = {
+        "output_name": info["output_name"], "subject": info["subject"], "pool": pool_info["pool"],
+        "res_mm": pool_info["res_mm"][0], "contrast": c_entry["contrast"], "image": c_entry["image"],
+        "anomaly_transforms": "+".join(p.get("transform", "") for p in info["anomaly_params"]),
+        "anomaly_subtypes": "+".join(sorted({str(g.get("subtype", g.get("type"))) for g in info["anomaly_groups"]})),
+        "n_lesions": len(info["anomaly_groups"]),
+        "contrast_method": ci.get("method", ""), "contrast_delta": ci.get("delta", ""),
+        "n_contrast_pairs": len(ci.get("edges", []) or []),
+        "min_cnr": round(min(qc), 3) if qc else "",
+        "time_s": c_entry["time_s"],
+    }
+    for name, vol in pool_info["volumes_tissue_mm3"].items():
+        row[f"vol_{name}"] = vol
+    drawn = ci.get("means_all") or {}
+    for v, m in drawn.items():
+        row[f"mu_{tissue_names.get(int(v), v)}"] = m
+    for name, st in c_entry["tissue_intensity"].items():
+        row[f"img_{name}"] = st["mean"]
+    return row
 
-    Parameters
-    ----------
-    subject_name : str
-        Unique identifier for the subject (used in filenames).
 
-    subject_anomalies : tio.Subject
-        Subject containing data related to anomaly for the subject.
-        Must include:
-        - 'label' : a `tio.LabelMap`
-        - 'lesion_label_values' : list of label values corresponding to lesions/anomalies
-        - 'anomaly_type' : str, used in the output filename
-
-    output_dir : str
-        Output directory path where anomaly maps and label maps are saved.
-
-    label_file : str
-        Path to the original label map (.nii.gz) to be saved if not already present.
-
-    Notes
-    -----
-    This function:
-    - Builds anomaly and label map paths.
-    - Computes the anomaly mask using ``torch.isin``.
-    - Saves the label file if not already saved.
-    - Calls `add_mask_safely` to add the anomaly mask to the existing map.
-
-    """
-    # ---- paths ----
-    amaps_dir = op.join(output_dir, "anomaly_maps")
-    os.makedirs(amaps_dir, exist_ok=True)
-
-    anomalies_path = op.join(amaps_dir, f"Amap_{subject_name}.nii.gz")
-    subject_path = op.join(amaps_dir, f"Lab_{subject_name}.nii.gz")
-
-    # ---- mask of anomalies ----
-    if subject_anomalies["lesion_label_values"] is None or len(subject_anomalies["lesion_label_values"]) == 0:
-        logger.warning(
-            "No lesion label values found for subject %s. No anomalies will be added.", subject_name
-        )
-        return
-
-    mask = torch.isin(
-        subject_anomalies["label"].data,
-        torch.tensor(subject_anomalies["lesion_label_values"])
-    )
-
-    # ---- save subjects and ano map ----
-    if not op.exists(subject_path):
-        tio.LabelMap(label_file).save(subject_path)
-        logger.info("%s==> Save%s subject %s%s%s", GREEN, RESET, BLUE, subject_path, RESET)
-
-    add_mask_safely(subject_anomalies, anomalies_path, mask)
-
-    logger.info("Subject anomalies map updated %s%s%s", BLUE, anomalies_path, RESET)
-
-        
 def log_subject_example(subject_idx, subject_number, total_files, example_num, total_examples):
     """
     Log the subject/example progress message in a consistent format.

@@ -59,46 +59,20 @@ class RandomPerlinIntensity(tio.IntensityTransform):
             "labels_to_target",
         ]
 
-    def create_gradient_mask_from_tensor(self, mask_tensor: torch.Tensor) -> torch.Tensor:
-        mask = mask_tensor.squeeze(0)
-        mask_array = mask.detach().cpu().numpy().astype(np.uint8)
+    @staticmethod
+    def create_gradient_mask_from_tensor(mask_tensor: torch.Tensor, spacing=(1.0, 1.0, 1.0)) -> torch.Tensor:
+        """Normalised distance to the mask border (0 at the border, 1 deepest), lightly blurred.
 
-        sitk_mask = sitk.GetImageFromArray(mask_array)
-        sitk_mask = sitk.Cast(sitk_mask, sitk.sitkUInt8)
-        
-        # Compute the signed Maurer distance map
-        distance_map = sitk.SignedMaurerDistanceMap(
-            sitk_mask,
-            insideIsPositive=True,
-            squaredDistance=False,
-            useImageSpacing=True,
-        )
-
-        distance_array = sitk.GetArrayFromImage(distance_map)
-        
-        # Set the distance to 0 for all voxels outside the mask
-        distance_array[mask_array == 0] = 0
-
-        # Normalize to [0, 1] using the maximum distance
-        max_distance = distance_array.max()
-        if max_distance > 0:
-            normalized_distance_map = distance_array / max_distance
-        else:
-            normalized_distance_map = distance_array
-        
-        # Convert back to Torch tensor
-        gradient_mask_tensor = torch.from_numpy(normalized_distance_map).float()
-        
-        gradient_mask_tensor = tio.RandomBlur(std=0.5)(tio.ScalarImage(tensor=gradient_mask_tensor.unsqueeze(0))).data.squeeze(0)
-        # min max normalization of the gradient mask
-        # (guard: a mask made of isolated voxels, e.g. punctate calcifications, gives a constant
-        # map -> 0/0 = NaN, which then spreads to the whole image through the rescaling)
-        g_range = gradient_mask_tensor.max() - gradient_mask_tensor.min()
-        if not torch.isfinite(g_range) or g_range < 1e-6:
-            return torch.ones_like(gradient_mask_tensor)
-        gradient_mask_tensor = (gradient_mask_tensor - gradient_mask_tensor.min()) / g_range
-
-        return gradient_mask_tensor
+        A mask without inside depth (isolated voxels, e.g. punctate calcifications) gives a
+        constant map: the gradient is then 1 everywhere (no 0/0 -> NaN)."""
+        from scipy.ndimage import distance_transform_edt, gaussian_filter
+        mask = mask_tensor.reshape(mask_tensor.shape[-3:]).detach().cpu().numpy().astype(bool)
+        dist = distance_transform_edt(mask, sampling=spacing).astype(np.float32)
+        dist = gaussian_filter(dist, sigma=0.5)
+        rng = float(dist.max() - dist.min())
+        if not np.isfinite(rng) or rng < 1e-6:
+            return torch.ones(mask.shape, dtype=torch.float32)
+        return torch.from_numpy((dist - dist.min()) / rng)
 
     def resolve_anatomy(self, name_map: dict[str, int]) -> None:
         """
@@ -140,6 +114,11 @@ class RandomPerlinIntensity(tio.IntensityTransform):
         logger.info(f"{BLUE}[RandomPerlinIntensity]{RESET} threshold = {BLUE}{threshold}{RESET}")
         logger.info(f"{BLUE}[RandomPerlinIntensity]{RESET} p_gradient = {BLUE}{p_gradient}{RESET}")
 
+        # drawn parameters (the history only keeps the ranges): used by the sample metrics
+        subject["applied_params"] = list(subject.get("applied_params", [])) + [{
+            "name": "RandomPerlinIntensity", "alpha": alpha, "threshold": threshold, "p_gradient": bool(p_gradient),
+            "labels": [int(l) for l in self.labels_to_target if (subject[self.label_image_name].data == l).any()],
+            "scale": self.scale, "octaves": self.octaves}]
         for image_name, image in self.get_images_dict(subject).items():
             if not isinstance(image, tio.ScalarImage):
                 continue
@@ -148,35 +127,29 @@ class RandomPerlinIntensity(tio.IntensityTransform):
 
             device = image.data.device
             label_data = subject[self.label_image_name].data
+            spacing = tuple(float(v) for v in image.spacing)
+            margin = int(np.ceil(self.scale))
             for label in self.labels_to_target:
-                mask = label_data == label
+                mask = (label_data == label).reshape(spatial_shape)
                 if not mask.any():
                     continue
-
-                #base = random.randint(0, 100000) if self.seed is None else self.seed
-                # rrr change 100000 to 1000 to avoid core dump
-                base = random.randint(0, 1000) if self.seed is None else self.seed
-
-                perlin = torch.from_numpy(generate_perlin_map(
-                    spatial_shape,
-                    scale=self.scale,
-                    octaves=self.octaves,
-                    lacunarity=self.lacunarity,
-                    base=base,
-                    threshold=threshold,
-                    normalize=True
-                )).float().to(device, non_blocking=True)
-
+                # seed of the noise (one draw of the python stream per label, as before)
+                base = random.randint(0, 2 ** 31 - 1) if self.seed is None else self.seed
+                # noise computed only on the bounding box of the label (+ one period)
+                nz = [torch.nonzero(mask.any(dim=tuple(d for d in range(3) if d != k))).flatten() for k in range(3)]
+                box = tuple(slice(max(0, int(i.min()) - margin), min(n, int(i.max()) + margin + 1))
+                            for i, n in zip(nz, spatial_shape))
+                m = mask[box]
+                perlin = generate_perlin_map(
+                    tuple(m.shape), scale=self.scale, octaves=self.octaves, lacunarity=self.lacunarity,
+                    base=base, threshold=threshold, normalize=True,
+                ).to(device)
                 if p_gradient:
-                    gradient_mask = self.create_gradient_mask_from_tensor(mask.float())
-                    perlin *= gradient_mask
-
-                mask_3d = mask.squeeze(0)
-                perlin_values = perlin[mask_3d]
-                perlin_values -= perlin_values.mean()
-                perlin_values *= alpha
-
-                updated = (image.data[mask] + perlin_values).clamp_(0, 1)
-                image.data.masked_scatter_(mask, updated)
+                    perlin = perlin * self.create_gradient_mask_from_tensor(m, spacing).to(device)
+                values = perlin[m.to(device)]
+                values = (values - values.mean()) * alpha
+                crop = image.data[0][box]
+                crop[m] = (crop[m] + values.to(crop.dtype)).clamp_(0, 1)
+                image.data[0][box] = crop
 
         return subject

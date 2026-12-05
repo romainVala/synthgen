@@ -33,6 +33,8 @@
                                      ["core", "host"], ["enhancing", "core"], ["edema", "host"], ["core", "edema"]]
                 },
                 "apply_constraint": true,
+                // true: tissue intensities drawn once (first pool) and reused for the other pools
+                "same_contrast_across_pools": true,
                 "qc": true,
                 "qc_band": 3
             }
