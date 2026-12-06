@@ -42,7 +42,47 @@ class RandomMorphologyTransform(LabelTransform):
         self.label_to_dilate=label_to_dilate
         self.label_to_erode=label_to_erode
         self.label_within = label_within
-        
+        # group mode (full label volumes): names resolved to groups of labels by resolve_groups
+        self.group_mode = False
+
+    def resolve_groups(self, table) -> None:
+        """Full label volume: resolve each name to the GROUP of its labels with a
+        torchio_transform LabelTable (tissue regions such as GM / CSF / Pal, groups such as
+        deep_nuclei). Unknown names raise a KeyError (no silent no-op). Idempotent."""
+        if self.group_mode:
+            return
+        def groups(v):
+            if v is None:
+                return None
+            v = [v] if isinstance(v, (str, int)) else list(v)
+            return [table.ids(x) for x in v]
+        def union(v):
+            g = groups(v)
+            return None if g is None else sorted({i for x in g for i in x})
+        self.label_to_dilate = groups(self.label_to_dilate)
+        self.label_to_erode = groups(self.label_to_erode)
+        self.label_within = union(self.label_within) if self.label_within not in ("", None, []) else None
+        self.label_within_delete = union(self.label_within_delete)
+        self.group_mode = True
+
+    def _apply_groups(self, data: torch.Tensor, nb_iter: int) -> torch.Tensor:
+        """Group mode on the GPU (see transforms_class.morphology_groups)."""
+        from transforms_class.morphology_groups import carve_groups, dilate_groups, erode_groups
+        dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        lab = data[0].to(dev, torch.int16)
+        if self.label_to_dilate is not None:
+            if self.label_within_delete is not None:
+                if len(self.label_to_dilate) != 1:
+                    raise NotImplementedError("wm_carve_gm needs exactly one label_to_dilate")
+                lab = carve_groups(lab, self.label_within, self.label_to_dilate[0], self.label_within_delete, nb_iter)
+            else:
+                lab = dilate_groups(lab, self.label_to_dilate, nb_iter, self.label_within)
+        else:
+            if not self.label_within:
+                raise ValueError("erosion needs label_within (the tissue replacing the eroded voxels)")
+            lab = erode_groups(lab, self.label_to_erode, nb_iter, self.label_within)
+        return lab.cpu().to(data.dtype)[None]
+
 
     def apply_transform(self, subject: Subject) -> Subject:
         logger.info("%s[RandomMorphologyTransform]%s Applying morphology transform %s%s%s", BLUE, RESET, BLUE, self.transform_suffix, RESET)
@@ -54,9 +94,15 @@ class RandomMorphologyTransform(LabelTransform):
         else:
             transform_suffix = ""
         for label_map in self.get_images(subject):
+            nb_iter = torch.randint(self.nb_iter_min, self.nb_iter_max, (1,)).item()
+            if self.group_mode:
+                label_map.set_data(self._apply_groups(label_map.data, nb_iter))
+                transform_suffix += self.transform_suffix + f"_It{nb_iter}"
+                subject["label"] = label_map
+                subject["suffix"] = transform_suffix
+                continue
             data = label_map.data.numpy()
 
-            nb_iter = torch.randint(self.nb_iter_min, self.nb_iter_max, (1,)).item()
             if self.label_to_dilate is not None:
                 if self.label_within_delete is not None:
                     data = self._wm_carve_gm(data,self.label_within_delete, nb_iter)

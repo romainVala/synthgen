@@ -22,6 +22,10 @@ configure_logging(dev_mode=True, module_name=__name__)
 _DEFAULT_LABELS_CSV: Optional[str] = None
 
 
+def get_default_labels_csv() -> Optional[str]:
+    return _DEFAULT_LABELS_CSV
+
+
 def set_default_labels_csv(path: Optional[str]) -> None:
     """Default labels_csv given to the anomaly transforms that do not set one."""
     global _DEFAULT_LABELS_CSV
@@ -120,7 +124,8 @@ def resolve_transform_anatomies(
     transform: tio.Transform,
     label_name_to_value: Dict[str, int],
     label_name_few_to_label_name_all: Dict[str, List[str]],
-    synth_map: Optional[Dict[int, int]] = None
+    synth_map: Optional[Dict[int, int]] = None,
+    label_table=None,
 ):
     """
     Recursively resolve anatomical names in transforms to label values using the provided name map and label groupings.
@@ -149,13 +154,13 @@ def resolve_transform_anatomies(
     # ---- Case Compose ----
     if hasattr(transform, "transforms"):
         for t in transform.transforms:
-            resolve_transform_anatomies(t, label_name_to_value, label_name_few_to_label_name_all, synth_map)
+            resolve_transform_anatomies(t, label_name_to_value, label_name_few_to_label_name_all, synth_map, label_table)
         return transform
 
     # ---- Case OneOf ----
     if hasattr(transform, "transforms_dict"):
         for t in transform.transforms_dict.keys():
-            resolve_transform_anatomies(t, label_name_to_value, label_name_few_to_label_name_all, synth_map)
+            resolve_transform_anatomies(t, label_name_to_value, label_name_few_to_label_name_all, synth_map, label_table)
         return transform
     # ---- Case LabelToImageConstraint ----
     elif isinstance(transform, (RandomLabelsToImageConstraint, RandomPerlinIntensity, GraphContrastLabelsToImage)):
@@ -163,6 +168,10 @@ def resolve_transform_anatomies(
         
         transform.resolve_anatomy(label_name_to_value)
         transform.resolve_anatomy(synth_map)
+
+    # ---- Case morphology on a full label volume: names -> groups of labels ----
+    elif label_table is not None and isinstance(transform, RandomMorphologyTransform):
+        transform.resolve_groups(label_table)
 
     # ---- Case Transform ----
     elif isinstance(transform, LabelTransform):

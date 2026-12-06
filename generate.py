@@ -16,7 +16,7 @@ from transforms_class.GraphContrastLabelsToImage import GraphContrastLabelsToIma
 from transforms_class.AnomalyContrastLabelsToImage import AnomalyContrastLabelsToImage
 from transforms_class.contrast_graph import contrast_qc, to_discrete
 from utils.config import get_label_set_config, load_config, tissue_names_from
-from utils.transform_parsing import resolve_transform_anatomies
+from utils.transform_parsing import get_default_labels_csv, resolve_transform_anatomies
 from utils.resample import pool_remap, reduce_resolution, rescale_affine_corrected
 from utils.subject_loading import add_subregions_labels, load_subject
 from utils.sample_outputs import (append_metrics_row, build_output_path, label_volumes, metrics_row, pool_mode,
@@ -191,8 +191,14 @@ def load_and_preprocess_subject(
         "%s==>%s Starting %sPreprocessing%s transforms", GREEN, RESET, BLUE, RESET
     )
 
+    # full label volume (tissue_region table, no add_subregions): the morphology names (GM,
+    # CSF, Pal, deep_nuclei...) are tissue regions / groups of the full labels -> label groups
+    label_table = None
+    if preprocessing_target_map is not None and not add_subregions and get_default_labels_csv():
+        from torchio_transform.common.labels import LabelTable
+        label_table = LabelTable(get_default_labels_csv())
     preprocessing_transform = resolve_transform_anatomies(
-        transforms["preprocessing"], name_map_current, label_name_few_to_label_name_all
+        transforms["preprocessing"], name_map_current, label_name_few_to_label_name_all, label_table=label_table
     )
     logger.info("%s[GENERATE]%s Resolved anatomies for preprocessing transforms", GREEN, RESET)
     preprocessed_subject = preprocessing_transform(subject)
