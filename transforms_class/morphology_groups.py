@@ -17,17 +17,31 @@ from torchio_transform.common.labels import mask_of
 
 def _shifts(x: torch.Tensor):
     """The 6 face neighbours of every voxel (zero / False padded), as views of a padded copy."""
-    p = torch.nn.functional.pad(x[None, None].to(torch.float32) if x.dtype == torch.bool else x[None, None].float(),
-                                (1, 1, 1, 1, 1, 1))[0, 0]
+    # same dtype as x (bool as uint8): float copies of a 0.25 mm volume do not fit on the GPU
+    y = x.to(torch.uint8) if x.dtype == torch.bool else x
+    p = torch.nn.functional.pad(y[None, None], (1, 1, 1, 1, 1, 1))[0, 0]
     D, H, W = x.shape
     return [p[2:, 1:H + 1, 1:W + 1], p[:D, 1:H + 1, 1:W + 1], p[1:D + 1, 2:, 1:W + 1],
             p[1:D + 1, :H, 1:W + 1], p[1:D + 1, 1:H + 1, 2:], p[1:D + 1, 1:H + 1, :W]]
 
 
-def dilate_mask(m: torch.Tensor, iterations: int) -> torch.Tensor:
+_OFF18 = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1)
+          if 0 < abs(a) + abs(b) + abs(c) <= 2]
+
+
+def _shifts18(x: torch.Tensor):
+    y = x.to(torch.uint8) if x.dtype == torch.bool else x
+    p = torch.nn.functional.pad(y[None, None], (1, 1, 1, 1, 1, 1))[0, 0]
+    D, H, W = x.shape
+    for a, b, c in _OFF18:
+        yield p[1 + a:D + 1 + a, 1 + b:H + 1 + b, 1 + c:W + 1 + c]
+
+
+def dilate_mask(m: torch.Tensor, iterations: int, connectivity: int = 6) -> torch.Tensor:
+    shifts = _shifts if connectivity == 6 else _shifts18
     for _ in range(int(iterations)):
         n = m.clone()
-        for s in _shifts(m):
+        for s in shifts(m):
             n |= s > 0
         m = n
     return m
@@ -45,7 +59,7 @@ def propagate(labels: torch.Tensor, fill: torch.Tensor, max_iter: int = 10000) -
     for _ in range(max_iter):
         if not todo.any():
             break
-        best = torch.zeros_like(lab, dtype=torch.float32)
+        best = torch.zeros_like(lab)
         for s in _shifts(lab):
             best = torch.maximum(best, s)
         newly = todo & (best > 0)
@@ -111,9 +125,17 @@ def carve_groups(data: torch.Tensor, gm: Sequence[int], wm: Sequence[int], repla
     """Group version of RandomMorphologyTransform._wm_carve_gm: the GM becomes the
     ``replace`` tissue (nearest label), the WM is dilated, and the new GM = the dilated WM ring
     inside the old GM boundary (dilated by 2), with the nearest original GM label."""
+    box = _bbox(mask_of(data, list(gm) + list(wm)), int(iterations) + 3)
+    if box is None:
+        return data
+    data[box] = _carve(data[box].clone(), gm, wm, replace, iterations)
+    return data
+
+
+def _carve(data, gm, wm, replace, iterations):
     gm_m, wm_m = mask_of(data, gm), mask_of(data, wm)
     gm_labels = torch.where(gm_m, data, torch.zeros_like(data))
-    ring = dilate_mask(wm_m, iterations) & ~wm_m  # 6-connectivity (scipy structure 3,2 was 18-conn.)
+    ring = dilate_mask(wm_m, iterations, connectivity=18) & ~wm_m  # as generate_binary_structure(3, 2)
     boundary = dilate_mask(gm_m, 2)
     new_gm = ring & boundary
     seed = torch.where(mask_of(data, replace), data, torch.zeros_like(data))
