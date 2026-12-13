@@ -13,7 +13,8 @@ import torchio as tio
 
 from testsuite.phantom import phantom_subject
 from transforms_class import OneHotTransform, RandomMorphologyTransform
-from transforms_class.tio_base import LabelsToImage, RandomLabelsToImage, SynthTransform, seeded_rng
+from transforms_class.contrast_labels_to_image import ContrastLabelsToImage
+from transforms_class.tio_base import SynthTransform, seeded_rng
 from utils.tio_compat import TIO2, label_map
 from utils.tio_v1_names import translate
 
@@ -26,30 +27,50 @@ def _pv_subject():
     return tio.Subject(label=label_map(torch.stack([1 - w, w]).float()))
 
 
-def test_labels_to_image_partial_volumes():
+needs_tio2 = pytest.mark.skipif(not TIO2, reason="label-to-image built on the TorchIO 2 LabelsToImage")
+
+
+@needs_tio2
+def test_contrast_partial_volumes():
     s = _pv_subject()
-    out = LabelsToImage(label_key="label", mean=[0.2, 1.0], std=[0.0, 0.0], image_key="img")(s)
+    t = ContrastLabelsToImage(label_key="label", image_key="img", default_mean=(0.2, 0.2), default_std=0)
+    out = t(s)
     w = s["label"].data[1]
-    torch.testing.assert_close(out["img"].data[0], 0.2 * (1 - w) + 1.0 * w)
-    assert out["label"].data.shape[0] == 2  # label map untouched
+    torch.testing.assert_close(out["img"].data[0], torch.full_like(w, 0.2))  # both channels at 0.2
+    s["pv_scale"] = 4.0  # counts: fractions = data / pv_scale
+    s["label"].set_data(s["label"].data * 4)
+    out = t(s)
+    torch.testing.assert_close(out["img"].data[0], torch.full_like(w, 0.2))
 
 
-def test_labels_to_image_discrete_used_labels():
+@needs_tio2
+def test_contrast_discrete_params_and_replay():
     lab = torch.zeros(1, 6, 6, 6, dtype=torch.int16)
     lab[0, 3:] = 2
     s = tio.Subject(label=label_map(lab))
-    out = LabelsToImage(label_key="label", mean=[0.5, 0.9], std=[0, 0], image_key="img", used_labels=[2])(s)
+    t = ContrastLabelsToImage(label_key="label", image_key="img", default_mean=(0, 1), default_std=(0.01, 0.1),
+                              ignore_background=True)
+    out = t(s)
+    rec = out.applied_transforms[-1]
+    assert rec.name == "ContrastLabelsToImage"
+    assert set(rec.params) == {"means", "stds", "seed", "contrast_info"}
+    assert set(rec.params["means"]) == {2}  # background ignored
     img = out["img"].data[0]
-    assert torch.all(img[3:] == 0.9) and torch.all(img[:3] == 0)
-    assert torch.equal(out["label"].data, lab)  # unused labels not erased from the label map
+    assert torch.all(img[:3] == 0)
+    assert abs(float(img[3:].mean()) - rec.params["means"][2]) < 0.1
+    assert out["contrast_info"]["means_all"] == {2: round(rec.params["means"][2], 4)}
+    again = t.apply_with_params(s, rec.params)
+    assert torch.equal(again["img"].data, out["img"].data)
+    assert "img" not in s  # copy=True
 
 
-def test_random_labels_to_image_ranges():
+@needs_tio2
+def test_contrast_imposed_means():
     s = _pv_subject()
-    out = RandomLabelsToImage(label_key="label", image_key="img", mean=[(0.1, 0.1), (0.8, 0.8)],
-                              std=[0, 0])(s)
+    s["imposed_means"] = {"means": {0: 0.3, 1: 0.7}, "stds": {0: 0.0, 1: 0.0}}
+    out = ContrastLabelsToImage(label_key="label", image_key="img")(s)
     w = s["label"].data[1]
-    torch.testing.assert_close(out["img"].data[0], 0.1 * (1 - w) + 0.8 * w)
+    torch.testing.assert_close(out["img"].data[0], 0.3 * (1 - w) + 0.7 * w)
 
 
 def test_onehot_roundtrip():
@@ -71,19 +92,6 @@ def test_seeded_rng_restores_state():
         b = torch.rand(2), np.random.rand(), __import__("random").random()
     assert torch.equal(a[0], b[0]) and a[1:] == b[1:]
     assert torch.equal(torch.rand(3), ref)  # global stream unchanged by the seeded blocks
-
-
-@pytest.mark.skipif(not TIO2, reason="seed / replay: TorchIO 2 history")
-def test_v2_seed_history_and_replay():
-    s = _pv_subject()
-    t = RandomLabelsToImage(label_key="label", image_key="img")
-    out = t(s)
-    rec = [r for r in out.applied_transforms if r.name == "RandomLabelsToImage"][-1]
-    assert set(rec.params) == {"seed"}
-    again = t.apply_with_params(s, rec.params)
-    assert torch.equal(again["img"].data, out["img"].data)
-    other = t(s)
-    assert not torch.equal(other["img"].data, out["img"].data)
 
 
 @pytest.mark.skipif(not TIO2, reason="TorchIO 2 batch path")
@@ -140,6 +148,7 @@ def test_translated_transforms_build():
         getattr(tio, n)(**a)
 
 
+@needs_tio2
 def test_generate_end_to_end(tmp_path):
     """generate.py on the phantom: one metastasis, pools 1 and 2 mm, one contrast."""
     data = tmp_path / "data"
@@ -169,4 +178,7 @@ def test_generate_end_to_end(tmp_path):
     d = json.load(open(info))
     assert [p["transform"] for p in d["anomaly_params"]] == ["PushingAnomaly"]
     assert [p["pool"] for p in d["pools"]] == [1, 2]
-    assert d["pools"][0]["contrasts"][0]["label_to_image"][0]["name"] == "AnomalyContrastLabelsToImage"
+    l2i = [p["contrasts"][0]["label_to_image"][0] for p in d["pools"]]
+    assert l2i[0]["name"] == "AnomalyContrastLabelsToImage"
+    # tissue intensities drawn at the first pool, imposed exactly on the second (same_contrast_across_pools)
+    assert all(l2i[1]["means"][k] == l2i[0]["means"][k] for k in l2i[1]["means"])

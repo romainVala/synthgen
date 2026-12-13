@@ -16,7 +16,7 @@ question, a glioblastoma has): the pairs are given per sub-type with *roles*
 Sampling
 --------
 The healthy and anomaly means are first drawn freely (same draw as
-``tio.RandomLabelsToImage``).  The constraint is then imposed *after* this draw,
+``ContrastLabelsToImage.draw_free``).  The constraint is then imposed *after* this draw,
 changing as little as possible:
 
 1. healthy tissues fixed; anomaly classes placed one by one (most constrained

@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Sequence, Union
 import torch
 import torchio as tio
 
-from transforms_class.tio_base import LabelsToImage, RandomLabelsToImage, first_label_key
+from transforms_class.contrast_labels_to_image import ContrastLabelsToImage
 
 from transforms_class import LabelTransform
 from transforms_class.contrast_graph import (
@@ -21,10 +21,10 @@ from utils.logger import BLUE, GREEN, RESET, YELLOW, configure_logging
 logger = logging.getLogger(__name__)
 
 
-class GraphContrastLabelsToImage(RandomLabelsToImage):
+class GraphContrastLabelsToImage(ContrastLabelsToImage):
     """Label-to-image with a guaranteed contrast between adjacent anomaly labels.
 
-    Replaces ``RandomLabelsToImageConstraint``. The pairs to contrast are not
+    The pairs to contrast are not
     declared: they are the label pairs that touch each other in the label map
     (6-connectivity, at least ``min_contact`` faces) and involve at least one
     anomaly label. Healthy/healthy pairs keep a free random draw.
@@ -45,7 +45,8 @@ class GraphContrastLabelsToImage(RandomLabelsToImage):
     generate.py from the anomaly transforms) and/or the ``anomaly_labels``
     argument (names or values).
 
-    The draw is written in ``subject["contrast_info"]`` (used for the QC).
+    The draw is written in ``subject["contrast_info"]`` (used for the QC). TorchIO 2 transform (see
+    :class:`ContrastLabelsToImage`): the final means / stds are the parameters of the history.
     """
 
     def __init__(
@@ -58,11 +59,6 @@ class GraphContrastLabelsToImage(RandomLabelsToImage):
         ignore_labels: Optional[List[Union[int, str]]] = None,
         min_contact: int = 1,
         max_restarts: int = 50,
-        qc: bool = True,
-        qc_band: int = 3,
-        qc_min_cnr: Optional[float] = None,
-        qc_max_retry: int = 0,
-        verbose_dev: bool = True,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -76,15 +72,6 @@ class GraphContrastLabelsToImage(RandomLabelsToImage):
         self.ignore_labels = ignore_labels
         self.min_contact = min_contact
         self.max_restarts = max_restarts
-        self.qc = qc
-        self.qc_band = qc_band
-        self.qc_min_cnr = qc_min_cnr
-        self.qc_max_retry = qc_max_retry
-        configure_logging(dev_mode=verbose_dev, module_name=__name__)
-        self.args_names = [
-            "label_key", "image_key", "used_labels", "ignore_background", "discretize",
-            "contrast_mode", "rose_k", "rose_sigma", "minimal_contrast", "min_contact",
-        ]
 
     # -- configuration -----------------------------------------------------
     def resolve_anatomy(self, name_map: Dict) -> None:
@@ -108,8 +95,17 @@ class GraphContrastLabelsToImage(RandomLabelsToImage):
         return self._draw(self.minimal_contrast), None
 
     # -- core --------------------------------------------------------------
-    def compute_means(self, label_map: torch.Tensor, labels: List[int], anomaly: List[int]):
-        lo, hi = float(self.default_mean[0]), float(self.default_mean[1])
+    def constrain(self, subject, labels, mu0, stds, imposed):
+        anomaly = set()
+        if "anomaly_synth_labels" in subject:
+            anomaly |= {int(a) for a in subject["anomaly_synth_labels"]}
+        if self.anomaly_labels:
+            anomaly |= {int(a) for a in self.anomaly_labels}
+        return self.compute_means(subject[self.label_key].data, labels, sorted(anomaly), mu0, stds, imposed)
+
+    def compute_means(self, label_map: torch.Tensor, labels: List[int], anomaly: List[int],
+                      mu0: Dict[int, float], stds: Dict[int, float], imposed: bool = False):
+        lo, hi = self.mean_bounds
         discrete = to_discrete(label_map)
         adjacency = label_adjacency(discrete, self.min_contact)
         ignore = [int(v) for v in (self.ignore_labels or [])]
@@ -120,12 +116,11 @@ class GraphContrastLabelsToImage(RandomLabelsToImage):
         cap = max_feasible_delta(constrained, edges, lo, hi) * 0.999
         delta_used = min(delta, cap)
 
-        init_mu, stds = {}, {}
-        for label in labels:
-            m, s = self.get_params(label)
-            init_mu[label], stds[label] = m, s
-        mu, method = sample_contrasted_means(labels, edges, delta_used, lo, hi,
-                                             init=init_mu, max_restarts=self.max_restarts)
+        if imposed:
+            mu, method = dict(mu0), "imposed_from_first_pool"
+        else:
+            mu, method = sample_contrasted_means(labels, edges, delta_used, lo, hi,
+                                                 init=mu0, max_restarts=self.max_restarts)
         violations = check_allocation(mu, edges, delta_used)
         info = {
             "delta_drawn": delta,
@@ -149,44 +144,4 @@ class GraphContrastLabelsToImage(RandomLabelsToImage):
                         ", ".join(f"{l}:{mu[l]:.2f}" for l in constrained))
         if violations:
             logger.warning("%s[GraphContrast]%s violations %s", YELLOW, RESET, violations)
-        return [mu[l] for l in labels], [stds[l] for l in labels], info
-
-    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
-        if self.label_key is None:
-            self.label_key = first_label_key(subject)
-
-        label_map = subject[self.label_key].data
-        all_discrete = label_map.eq(label_map.float().round()).all()
-        is_discretized = bool(all_discrete) and label_map.shape[0] == 1
-        if is_discretized:
-            labels = label_map.unique().long().tolist()
-            if -1 in labels:
-                labels.remove(-1)
-        elif self.discretize:
-            # same rule as tio.LabelsToImage: argmax, voxels with all-zero channels dropped
-            max_label, arg = label_map.max(dim=0)
-            labels = arg[max_label > 0].unique().long().tolist()
-        else:
-            labels = list(range(label_map.shape[0]))
-
-        anomaly = set()
-        if "anomaly_synth_labels" in subject:
-            anomaly |= {int(a) for a in subject["anomaly_synth_labels"]}
-        if self.anomaly_labels:
-            anomaly |= {int(a) for a in self.anomaly_labels}
-
-        means, stds, info = self.compute_means(label_map, labels, sorted(anomaly))
-
-        arguments = {
-            "label_key": self.label_key,
-            "mean": means,
-            "std": stds,
-            "image_key": self.image_key,
-            "used_labels": self.used_labels,
-            "discretize": self.discretize,
-            "ignore_background": self.ignore_background,
-        }
-        transform = LabelsToImage(**arguments, **self.base_kwargs())
-        transformed = transform(subject)
-        transformed["contrast_info"] = info
-        return transformed
+        return mu, dict(stds), info

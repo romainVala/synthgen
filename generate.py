@@ -11,9 +11,8 @@ import torch
 import torchio as tio
 
 # Local imports
-from transforms_class import RandomLabelsToImageConstraint
-from transforms_class.GraphContrastLabelsToImage import GraphContrastLabelsToImage
 from transforms_class.AnomalyContrastLabelsToImage import AnomalyContrastLabelsToImage
+from transforms_class.contrast_labels_to_image import ContrastLabelsToImage
 from transforms_class.contrast_graph import contrast_qc, to_discrete
 from utils.config import get_label_set_config, load_config, tissue_names_from
 from utils.transform_parsing import get_default_labels_csv, resolve_transform_anatomies
@@ -377,12 +376,12 @@ def log_contrast_qc(subject_img: tio.Subject, band: int = 3) -> List[dict]:
 def lab2img_postprocessed_qc(subject_down: tio.Subject, transforms: Dict[str, tio.Transform]) -> tio.Subject:
     """lab2img + intensity, then contrast QC; optional re-draw if a pair is below qc_min_cnr."""
     t = transforms["label_to_image"].transforms[0]
-    if subject_down.get("pv_scale") and not isinstance(t, AnomalyContrastLabelsToImage) \
+    if subject_down.get("pv_scale") and not isinstance(t, ContrastLabelsToImage) \
             and subject_down.label.data.dtype == torch.uint8:
         # partial volumes as float fractions for the label-to-image transforms that need them
         subject_down.label.set_data(subject_down.label.data.float() / subject_down["pv_scale"])
         subject_down["pv_scale"] = None
-    if not isinstance(t, (GraphContrastLabelsToImage, AnomalyContrastLabelsToImage)) or not t.qc:
+    if not isinstance(t, ContrastLabelsToImage) or not t.qc:
         return lab2img_postprocessed(subject_down, transforms, None)
     for attempt in range(t.qc_max_retry + 1):
         subject_img = lab2img_postprocessed(subject_down, transforms, None)
@@ -448,22 +447,6 @@ def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: st
     return info, info_path
 
 
-def set_lesion_contrast_constraints(transforms: Dict[str, tio.Transform], subject_spatial: tio.Subject,
-                                    synth_map: Dict[int, int]) -> None:
-    """RandomLabelsToImageConstraint: contrast constraints of this subject's lesions (in synth values)."""
-    lab2img_transform = transforms["label_to_image"].transforms[0]
-    if not isinstance(lab2img_transform, RandomLabelsToImageConstraint):
-        return
-    # reset: do not keep the constraints of the previous subject
-    lab2img_transform.contrasted_labels = None
-    if "contrasted_lesion_labels" in subject_spatial:
-        ccc = {}
-        for k, v in subject_spatial.contrasted_lesion_labels.items():
-            newv = [synth_map[vv] for vv in v] if isinstance(v, list) else synth_map[v]
-            ccc[synth_map[k]] = newv
-        lab2img_transform.contrasted_labels = ccc
-
-
 def save_pooled_labels(subject_spatial: tio.Subject, nb_pool: int, spacing_hr: Tuple[float, ...], output_name: str,
                        output_dir: str, label_name_to_value: Dict[str, int], synth_map: Dict[int, int],
                        tissue_names: Dict[int, str]) -> Tuple[tio.Subject, Dict, str]:
@@ -504,6 +487,21 @@ def save_pooled_labels(subject_spatial: tio.Subject, nb_pool: int, spacing_hr: T
     return subject_down, pool_info, rs
 
 
+def drawn_tissue_params(subject_img: tio.Subject) -> Optional[Dict[str, Dict[int, float]]]:
+    """Exact means / stds of the last label-to-image transform (its history record), else the rounded
+    ones of contrast_info (TorchIO 1)."""
+    for rec in reversed(applied_transforms(subject_img)):
+        params = getattr(rec, "params", None)
+        if isinstance(params, dict) and isinstance(params.get("means"), dict):
+            return {"means": {int(k): float(v) for k, v in params["means"].items()},
+                    "stds": {int(k): float(v) for k, v in params["stds"].items()}}
+    ci = subject_img.get("contrast_info") or {}
+    if ci.get("means_all"):
+        return {"means": {int(k): v for k, v in ci["means_all"].items()},
+                "stds": {int(k): v for k, v in ci["stds_all"].items()}}
+    return None
+
+
 def generate_contrast(subject_down: tio.Subject, transforms: Dict[str, tio.Transform], num_contrast: int,
                       nb_out_contrast: int, nb_pool: int, rs: str, output_name: str, output_dir: str,
                       tissue_names: Dict[int, str], first_pool_means: Optional[Dict[int, Dict]] = None) -> Dict:
@@ -519,10 +517,10 @@ def generate_contrast(subject_down: tio.Subject, transforms: Dict[str, tio.Trans
     same_contrast = first_pool_means is not None
     subject_down["imposed_means"] = first_pool_means.get(num_contrast) if same_contrast else None
     subject_img = lab2img_postprocessed_qc(subject_down, transforms)
-    ci0 = subject_img.get("contrast_info") or {}
-    if same_contrast and num_contrast not in first_pool_means and ci0.get("means_all"):
-        first_pool_means[num_contrast] = {"means": {int(k): v for k, v in ci0["means_all"].items()},
-                                          "stds": {int(k): v for k, v in ci0["stds_all"].items()}}
+    if same_contrast and num_contrast not in first_pool_means:
+        drawn = drawn_tissue_params(subject_img)
+        if drawn is not None:
+            first_pool_means[num_contrast] = drawn
     out_image = build_output_path(output_dir, output_name, f"Sim{rs}", subject_img["suffix"],
                                   "st").replace(".nii.gz", f"_Contrast{num_contrast}.nii.gz")
     save_image_int16(subject_img.synth_mri, out_image)
@@ -661,7 +659,6 @@ def generate_one_subject(
     # Pooled labels and synthetic contrasts, for each pool size
     logger.info("%s==>%s Starting %sDownsampling%s transforms", GREEN, RESET, BLUE, RESET)
     nb_pools = [nb_pool] if isinstance(nb_pool, int) else list(nb_pool)
-    set_lesion_contrast_constraints(transforms, subject_spatial, synth_map)
     tissue_names = tissue_names_from(label_name_to_value, synth_map)
     lab2img_transform = transforms["label_to_image"].transforms[0]
     same_contrast = bool(getattr(lab2img_transform, "same_contrast_across_pools", False))

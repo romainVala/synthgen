@@ -48,6 +48,8 @@ def _check_outputs(out, subject):
 ], ids=["metastasis", "tumor_all", "ms", "periventricular", "wmh", "stroke_lacunar", "deform"])
 def test_runs_and_records_seed(make, subject):
     t = make()
+    # fixed stream: some draws leave the small phantom unchanged (e.g. ~1/4 of the periventricular ones)
+    torch.manual_seed(1)
     out = t(subject)
     _check_outputs(out, subject)
     assert not torch.equal(out["label"].data, subject["label"].data)  # something was inserted / moved

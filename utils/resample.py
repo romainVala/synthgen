@@ -199,8 +199,6 @@ def reduce_resolution(
     if "anomalies_labels" in subject_spatial:
         subject_down["anomalies_labels"] = subject_spatial["anomalies_labels"]
 
-    if "contrasted_lesion_labels" in subject_spatial:
-        subject_down["contrasted_lesion_labels"] = subject_spatial["contrasted_lesion_labels"]
     if "suffix" in subject_spatial:
         subject_down["suffix"] = subject_spatial["suffix"]
 

@@ -1,6 +1,7 @@
 import random
 
 import numpy as np
+import pytest
 import torch
 import torchio as tio
 
@@ -48,6 +49,7 @@ def test_sampler_never_violates():
             assert all(0 <= v <= 1 for v in mu.values())
 
 
+@pytest.mark.skipif(not hasattr(tio, "SubjectsBatch"), reason="needs TorchIO 2")
 def test_transform_and_qc():
     lab = torch.ones(1, 30, 30, 30, dtype=torch.long)       # WM
     lab[:, :, :, 15:] = 2                                    # GM

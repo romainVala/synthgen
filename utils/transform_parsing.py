@@ -6,7 +6,7 @@ import commentjson
 import torchio as tio
 
 import transforms_class as tf
-from transforms_class import RandomMorphologyTransform, RandomLabelsToImageConstraint, LabelTransform
+from transforms_class import RandomMorphologyTransform, LabelTransform
 from transforms_class.RandomPerlinIntensity import RandomPerlinIntensity
 from transforms_class.GraphContrastLabelsToImage import GraphContrastLabelsToImage
 from transforms_class.transformPipeline import TransformPipeline
@@ -170,7 +170,7 @@ def resolve_transform_anatomies(
             resolve_transform_anatomies(t, label_name_to_value, label_name_few_to_label_name_all, synth_map, label_table)
         return transform
     # ---- Case LabelToImageConstraint ----
-    elif isinstance(transform, (RandomLabelsToImageConstraint, RandomPerlinIntensity, GraphContrastLabelsToImage)):
+    elif isinstance(transform, (RandomPerlinIntensity, GraphContrastLabelsToImage)):
         transform.resolve_anatomy(label_name_few_to_label_name_all)
         
         transform.resolve_anatomy(label_name_to_value)
