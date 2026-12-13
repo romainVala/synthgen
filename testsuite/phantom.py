@@ -59,8 +59,11 @@ def make_phantom(shape=(80, 88, 80), spacing=1.0):
     return lab[None], affine
 
 
-def phantom_subject():
+def phantom_subject(**kwargs):
+    """Subject with the phantom as ``label`` (TorchIO 1.x or 2.x); kwargs go to make_phantom."""
     import torchio as tio
 
-    lab, affine = make_phantom()
-    return tio.Subject(label=tio.LabelMap(lab, affine=affine.numpy()))
+    from utils.tio_compat import label_map
+
+    lab, affine = make_phantom(**kwargs)
+    return tio.Subject(label=label_map(lab, affine.numpy()))

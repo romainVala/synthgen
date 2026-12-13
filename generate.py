@@ -22,6 +22,7 @@ from utils.subject_loading import add_subregions_labels, load_subject
 from utils.sample_outputs import (append_metrics_row, build_output_path, label_volumes, metrics_row, pool_mode,
                                   res_tag, save_image_int16, save_partial_volumes, sym_original,
                                   tissue_intensity_stats, transform_params, write_info)
+from utils.tio_compat import applied_transforms
 from utils.logger import BLUE, GREEN, RESET, RED, configure_logging
 
 # Configure logging
@@ -414,7 +415,7 @@ def resolve_subject_transforms(transforms: Dict[str, tio.Transform], label_name_
 
 def stage_history(subject: tio.Subject) -> Dict:
     """History and metrics of the transforms applied so far (stored per stage in the sample info)."""
-    return {"history": subject.history, "metrics": subject.get("transforms_metrics", [])}
+    return {"history": applied_transforms(subject), "metrics": subject.get("transforms_metrics", [])}
 
 
 def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: str, label_file: str,
@@ -533,7 +534,7 @@ def generate_contrast(subject_down: tio.Subject, transforms: Dict[str, tio.Trans
     measured = tissue_intensity_stats(subject_img.synth_mri.data, subject_down.label_bin.data)
     return {
         "contrast": num_contrast, "image": op.basename(out_image),
-        "label_to_image": transform_params(subject_img.history),
+        "label_to_image": transform_params(applied_transforms(subject_img)),
         "applied_params": subject_img.get("applied_params", []),
         "contrast_info": cinfo,
         "tissue_intensity": {tissue_names.get(v, str(v)): st for v, st in measured.items()},

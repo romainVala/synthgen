@@ -28,6 +28,8 @@ import numpy as np
 import torch
 import torchio as tio
 
+from utils.tio_compat import affine_array, label_map
+
 
 def pool_mode(label: tio.LabelMap, pooling_size: int, ensure_multiple: Optional[int] = None,
               affine_fn=None, slab: int = 16) -> tio.LabelMap:
@@ -49,9 +51,10 @@ def pool_mode(label: tio.LabelMap, pooling_size: int, ensure_multiple: Optional[
         out[x0 // p:x0 // p + nx] = torch.mode(b, dim=1).values.reshape(nx, Y // p, Z // p)
     shape = np.array(lab.shape)
     new_shape = shape // p
-    zooms = nib.affines.voxel_sizes(img.affine) * p
-    affine = affine_fn(img.affine, shape, zooms, new_shape) if affine_fn else img.affine
-    return tio.LabelMap(tensor=out[None], affine=affine)
+    img_affine = affine_array(img)
+    zooms = nib.affines.voxel_sizes(img_affine) * p
+    affine = affine_fn(img_affine, shape, zooms, new_shape) if affine_fn else img_affine
+    return label_map(out[None], affine)
 
 
 def pool_counts(lab: torch.Tensor, pooling_size: int, n_channels: int, slab: int = 8) -> torch.Tensor:
@@ -79,7 +82,7 @@ def save_image_int16(image: tio.ScalarImage, path: str) -> None:
     data = image.data[0].float().numpy()
     amax = float(np.abs(data).max()) or 1.0
     slope = amax / 32767.0
-    img = nib.Nifti1Image(np.round(data / slope).astype(np.int16), image.affine)
+    img = nib.Nifti1Image(np.round(data / slope).astype(np.int16), affine_array(image))
     img.header.set_data_dtype(np.int16)
     img.header.set_slope_inter(slope, 0.0)
     nib.save(img, path)
@@ -91,7 +94,7 @@ def save_partial_volumes(label_4d: tio.LabelMap, pooling_size: int, path: str) -
     d = label_4d.data
     counts = (d if d.dtype == torch.uint8 else torch.round(d * n).to(torch.uint8)).numpy()
     data = np.moveaxis(counts, 0, -1)  # (X, Y, Z, C)
-    img = nib.Nifti1Image(data, label_4d.affine)
+    img = nib.Nifti1Image(data, affine_array(label_4d))
     img.header.set_data_dtype(np.uint8)
     img.header.set_slope_inter(1.0 / n, 0.0)
     nib.save(img, path)
@@ -141,11 +144,18 @@ def _jsonable(x):
 
 
 def transform_params(history: Iterable) -> List[Dict]:
-    """Parameters actually applied, from a torchio history (one dict per transform)."""
+    """Parameters actually applied, from a torchio history (one dict per transform).
+
+    Entries: dicts, TorchIO 2 ``AppliedTransform`` records (name + sampled params) or TorchIO 1
+    transform objects (their ``args_names`` attributes).
+    """
     out = []
     for entry in history or []:
         if isinstance(entry, dict):
             out.append(_jsonable(entry))
+            continue
+        if hasattr(entry, "params") and isinstance(getattr(entry, "params"), dict):  # TorchIO 2
+            out.append({"name": entry.name, **_jsonable(entry.params)})
             continue
         d = {"name": getattr(entry, "name", type(entry).__name__)}
         for arg in getattr(entry, "args_names", []):
