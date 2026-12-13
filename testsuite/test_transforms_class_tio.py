@@ -132,6 +132,8 @@ def test_synth_transform_subclass_on_subject():
     ("RandomElasticDeformation", {"num_control_points": 30, "max_displacement": 4}, "ElasticDeformation",
      {"num_control_points": 30, "max_displacement": 4}),
     ("PushingAnomaly", {"type": "metastasis"}, "PushingAnomaly", {"type": "metastasis"}),
+    ("RandomBiasField", {"p": 1, "coefficients": 0.5, "order": 3}, "BiasField",
+     {"p": 1, "std": pytest.approx(0.4), "scale": 0.01}),
 ])
 def test_translate_v1_names(name, attrs, new_name, expected):
     got_name, got = translate(name, attrs)

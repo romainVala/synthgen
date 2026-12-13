@@ -6,8 +6,7 @@ TorchIO 2 dropped the ``Random`` prefix and changed the meaning of a single numb
 same distribution, so the existing JSON files keep their meaning.
 
 Exact translations: RandomAffine, RandomElasticDeformation, RandomNoise, RandomAnisotropy,
-RescaleIntensity. Approximate: RandomBiasField (2.x uses another field model; ``coefficients``
-becomes the ``std`` of the 2.x field, a warning is logged: retune it).
+RescaleIntensity. RandomBiasField -> BiasField is matched on global metrics of the field (see ``_bias``).
 """
 import logging
 from numbers import Number
@@ -69,13 +68,27 @@ def _noise(a: Dict) -> Dict:
     return a
 
 
+# 1.x polynomial field (order 3, coefficients c) vs 2.x upsampled log-normal grid: matched on the log-field std,
+# the p99/p1 intensity ratio and the autocorrelation length in a brain mask (prototypes/bias_field_metrics.py,
+# experiences/2026-12-13_biasfield_v1_v2): c=0.5 -> std 0.4 gives the same strength (log std 0.20, ratio 2.4,
+# ~29 mm). 2.x ``scale`` is relative to the matrix: the coarse grid has max(round(n*scale), 4) nodes, so a
+# small scale keeps 4 nodes (same smoothness in mm) at 1 mm and at 0.5 mm; 0.025 gives a twice rougher field
+# at 0.5 mm.
+BIAS_COEF_TO_STD = 0.8
+BIAS_SCALE = 0.01
+
+
 def _bias(a: Dict) -> Dict:
     a = dict(a)
     c = a.pop("coefficients", 0.5)
     order = a.pop("order", 3)
-    a["std"] = float(c) if isinstance(c, Number) else tuple(abs(float(x)) for x in c)
-    logger.warning("RandomBiasField(coefficients=%s, order=%s) -> BiasField(std=%s): TorchIO 2 bias field "
-                   "model differs (approximate translation, retune)", c, order, a["std"])
+    if isinstance(c, Number):
+        a["std"] = BIAS_COEF_TO_STD * abs(float(c))
+    else:
+        a["std"] = tuple(BIAS_COEF_TO_STD * abs(float(x)) for x in c)
+    a.setdefault("scale", BIAS_SCALE)
+    if order != 3:
+        logger.warning("RandomBiasField(order=%s): matched for order 3 only", order)
     return a
 
 
