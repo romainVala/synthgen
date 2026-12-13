@@ -6,7 +6,8 @@ from utils.logger import BLUE, GREEN, RED, RESET, YELLOW, configure_logging
 import numpy as np
 
 import torchio as tio
-from torchio.transforms.augmentation.intensity.random_labels_to_image import _check_mean_and_std_length
+from transforms_class.tio_base import (LabelsToImage, RandomLabelsToImage, _check_mean_and_std_length,
+                                       first_label_key)
 from transforms_class import LabelTransform
 
 logger = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ Algorithm:
 """
 
 
-class RandomLabelsToImageConstraint(tio.RandomLabelsToImage):
+class RandomLabelsToImageConstraint(RandomLabelsToImage):
     def __init__(
         self,
         minimal_contrast,
@@ -537,17 +538,10 @@ class RandomLabelsToImageConstraint(tio.RandomLabelsToImage):
                     new_constrasted_labels[new_label] = new_constraint_labels
             self.contrasted_labels = new_constrasted_labels
 
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
         logger.info("%s[RandomLabelsToImageConstraint]%s Started", BLUE, RESET)
         if self.label_key is None:
-            iterable = subject.get_images_dict(intensity_only=False).items()
-            for name, image in iterable:
-                if isinstance(image, tio.LabelMap):
-                    self.label_key = name
-                    break
-            else:
-                message = f'No label maps found in subject: {subject}'
-                raise RuntimeError(message)
+            self.label_key = first_label_key(subject)
 
 
         logger.info("%s[RandomLabelsToImageConstraint]%s with contrasted_labels : %s",
@@ -602,7 +596,7 @@ class RandomLabelsToImageConstraint(tio.RandomLabelsToImage):
 
         arguments['mean'], arguments['std'] = self.compute_label_to_distinguish(labels)
 
-        transform = tio.LabelsToImage(**self.add_include_exclude(arguments))
+        transform = LabelsToImage(**arguments, **self.base_kwargs())
         if remove_missing_label:
             print('rrrr opt label dim')
             tmap = tio.RemapLabels(dicmap, include=self.label_key)

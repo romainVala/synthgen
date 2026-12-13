@@ -4,7 +4,10 @@
 from typing import Optional, Sequence
 import numpy as np
 import torch
+import torch.nn.functional as F
 import torchio as tio
+
+from transforms_class.tio_base import LabelTransform
 
 from scipy.ndimage import (
     label as ndi_label,
@@ -60,9 +63,9 @@ def fill_mask_with_nearest_value(volume: np.ndarray) -> np.ndarray:
 
     return out
 
-class OneHotTransform(tio.OneHot):
+class OneHotTransform(LabelTransform):
     """
-    Extend TorchIO's OneHot to allow inversion and hole-filling.
+    One-hot encoding of label maps (TorchIO 1 OneHot), with inversion and hole-filling.
     """
     def __init__(
         self,
@@ -89,14 +92,27 @@ class OneHotTransform(tio.OneHot):
         fill_holes : bool
             If True, fill holes after inversion.
         **kwargs
-            Passed to `tio.OneHot`.
+            Passed to the base transform (include, copy ...).
         """
-        super().__init__(num_classes, exclude=exclude, **kwargs)
+        super().__init__(exclude=exclude, **kwargs)
+        self.num_classes = num_classes
         self.background_segmented = background_segmented
         self.invert_transform = invert_transform
         self.fill_holes = fill_holes
 
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    @staticmethod
+    def argmax(image: tio.Image) -> None:
+        image.set_data(image.data.argmax(dim=0, keepdim=True))
+
+    def one_hot(self, image: tio.Image) -> None:
+        if image.data.shape[0] > 1:
+            raise RuntimeError(f"The number of input channels must be 1, but it is {image.data.shape[0]}")
+        data = image.data[0]
+        num_classes = -1 if self.num_classes is None else self.num_classes
+        one_hot = F.one_hot(data.long(), num_classes=num_classes)
+        image.set_data(one_hot.permute(3, 0, 1, 2).type(data.type()))
+
+    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
         """
         Apply on each image in the subject.
 

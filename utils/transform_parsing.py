@@ -12,6 +12,8 @@ from transforms_class.GraphContrastLabelsToImage import GraphContrastLabelsToIma
 from transforms_class.transformPipeline import TransformPipeline
 from torchio_transform.common.anomaly import AnomalyTransform
 from torchio_transform.synthmri import ANOMALY_TRANSFORMS
+from utils.tio_compat import TIO2
+from utils.tio_v1_names import translate
 from utils.file import resolve_repo_path
 from utils.logger import BLUE, RESET, configure_logging
 
@@ -72,16 +74,21 @@ def parse_transform(defn: Union[Dict, List]) -> tio.Transform:
     if isinstance(defn, list):
         return TransformPipeline([parse_transform(d) for d in defn])
 
-    # Resolve class: torchio, then the new anomaly transforms (torchio_transform), then transforms_class
-    if hasattr(tio.transforms, defn["name"]):
-        cls = getattr(tio.transforms, defn["name"])
-    elif defn["name"] in ANOMALY_TRANSFORMS:
-        cls = ANOMALY_TRANSFORMS[defn["name"]]
-    else:
-        cls = getattr(tf, defn["name"])
-
     name = defn["name"]
     attrs = defn.get("attributes", {}).copy()
+    if TIO2:  # TorchIO 1 names / argument meanings of the JSON files -> TorchIO 2
+        name, attrs = translate(name, attrs)
+
+    # Resolve class: torchio, then the new anomaly transforms (torchio_transform), then transforms_class
+    if hasattr(tio.transforms, name):
+        cls = getattr(tio.transforms, name)
+    elif name in ANOMALY_TRANSFORMS:
+        cls = ANOMALY_TRANSFORMS[name]
+    elif hasattr(tf, name):
+        cls = getattr(tf, name)
+    else:
+        raise ValueError(f"Unknown transform {defn['name']!r} (not in torchio, torchio_transform.synthmri "
+                         "nor transforms_class)")
     # anomaly transforms need the label table: default = the labels_csv of the dataset
     if isinstance(cls, type) and issubclass(cls, AnomalyTransform):
         if "labels_csv" in attrs:

@@ -1,12 +1,12 @@
 import logging
-import torchio as tio
 from typing import List, Union
 import math
 
+from transforms_class.tio_base import LabelTransform as _LabelTransformBase
 from utils.logger import configure_logging
 logger = logging.getLogger(__name__)
 
-class LabelTransform(tio.LabelTransform):
+class LabelTransform(_LabelTransformBase):
 
     def __init__(self, verbose_dev: bool = True, *args, **kwargs):
         super().__init__(*args, **kwargs)

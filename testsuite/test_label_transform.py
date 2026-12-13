@@ -51,7 +51,7 @@ class TestResolveAnatomy:
     def _make_transform(self, **anatomy_kwargs):
         """Create a minimal LabelTransform with given anatomy args."""
         class _Concrete(LabelTransform):
-            def apply_transform(self, subject):
+            def transform_subject(self, subject):
                 return subject
 
         t = _Concrete()
@@ -85,7 +85,7 @@ class TestCheckAnatomyResolved:
 
     def _make_transform(self, labels_to_target):
         class _Concrete(LabelTransform):
-            def apply_transform(self, subject):
+            def transform_subject(self, subject):
                 return subject
 
         t = _Concrete()

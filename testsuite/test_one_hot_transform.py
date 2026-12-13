@@ -2,6 +2,8 @@
 import pytest
 import torch
 import torchio as tio
+
+from utils.tio_compat import label_map
 import numpy as np
 from transforms_class.OneHotTransform import OneHotTransform, fill_mask_with_nearest_value
 
@@ -24,7 +26,7 @@ def _make_label_subject(values, size=8) -> tio.Subject:
             tensor[0, :mid, mid:, :mid] = v
         elif i == 3:
             tensor[0, mid:, mid:, mid:] = v
-    return tio.Subject(label=tio.LabelMap(tensor=tensor, affine=torch.eye(4)))
+    return tio.Subject(label=label_map(tensor, torch.eye(4).numpy()))
 
 
 # ---------------------------------------------------------------------------

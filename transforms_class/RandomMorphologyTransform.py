@@ -84,7 +84,7 @@ class RandomMorphologyTransform(LabelTransform):
         return lab.cpu().to(data.dtype)[None]
 
 
-    def apply_transform(self, subject: Subject) -> Subject:
+    def transform_subject(self, subject: Subject) -> Subject:
         logger.info("%s[RandomMorphologyTransform]%s Applying morphology transform %s%s%s", BLUE, RESET, BLUE, self.transform_suffix, RESET)
         if len(self.get_images(subject)) > 1:
             raise NotImplementedError(f"Morphology transform with more than one labelmap image.")

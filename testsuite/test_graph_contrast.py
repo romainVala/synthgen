@@ -4,6 +4,8 @@ import numpy as np
 import torch
 import torchio as tio
 
+from utils.tio_compat import label_map
+
 from transforms_class.contrast_graph import (
     anomaly_edges, check_allocation, contrast_qc, label_adjacency,
     max_feasible_delta, sample_contrasted_means,
@@ -51,7 +53,7 @@ def test_transform_and_qc():
     lab[:, :, :, 15:] = 2                                    # GM
     lab[:, 8:22, 8:22, 8:22] = 13                            # edema
     lab[:, 11:19, 11:19, 11:19] = 10                         # core
-    subject = tio.Subject(label=tio.LabelMap(tensor=lab))
+    subject = tio.Subject(label=label_map(lab))
     subject["anomaly_synth_labels"] = [10, 13]
     t = GraphContrastLabelsToImage(label_key="label", image_key="synth_mri", default_mean=[0, 1],
                                    default_std=[0.001, 0.01], rose_k=[2, 2], rose_sigma=0.1)

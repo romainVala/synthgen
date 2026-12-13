@@ -6,6 +6,7 @@ import numpy as np
 import torch
 import torchio as tio
 from transforms_class.LabelTransform import LabelTransform
+from transforms_class.tio_base import IntensityTransform
 from transforms_class.utils.perlin_utils import generate_perlin_map
 from utils.logger import BLUE, RED, RESET, configure_logging
 import SimpleITK as sitk
@@ -13,7 +14,7 @@ from utils.random import random_probability
 
 logger = logging.getLogger(__name__)
 
-class RandomPerlinIntensity(tio.IntensityTransform):
+class RandomPerlinIntensity(IntensityTransform):
     def __init__(
         self,
         label_image_name: str,
@@ -102,7 +103,7 @@ class RandomPerlinIntensity(tio.IntensityTransform):
         if isinstance(value, (float, int)):
             return value
 
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
         if self.labels_to_target is None or not any(label in torch.unique(subject[self.label_image_name].data) for label in self.labels_to_target):
             logger.info(f"Skipping RandomPerlinIntensity as none of the labels {self.labels_to_target} are present in the label image {self.label_image_name}.")
             return subject

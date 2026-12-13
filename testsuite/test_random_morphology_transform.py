@@ -2,6 +2,8 @@
 import pytest
 import torch
 import torchio as tio
+
+from utils.tio_compat import label_map
 from transforms_class.RandomMorphologyTransform import RandomMorphologyTransform
 
 
@@ -21,7 +23,7 @@ def _make_subject(wm_label: int = 1, gm_label: int = 2, size: int = 12) -> tio.S
         torch.tensor(gm_label),
         tensor[0, mid - 3:mid + 3, mid - 3:mid + 3, mid - 3:mid + 3],
     )
-    s = tio.Subject(label=tio.LabelMap(tensor=tensor, affine=torch.eye(4)))
+    s = tio.Subject(label=label_map(tensor, torch.eye(4).numpy()))
     s["suffix"] = ""
     return s
 
@@ -62,8 +64,8 @@ class TestRandomMorphologyTransform:
     def test_raises_on_multiple_labelmaps(self):
         tensor = torch.zeros(1, 8, 8, 8, dtype=torch.long)
         subject = tio.Subject(
-            label1=tio.LabelMap(tensor=tensor, affine=torch.eye(4)),
-            label2=tio.LabelMap(tensor=tensor, affine=torch.eye(4)),
+            label1=label_map(tensor, torch.eye(4).numpy()),
+            label2=label_map(tensor, torch.eye(4).numpy()),
         )
         t = RandomMorphologyTransform(
             label_to_dilate=[1], label_within=[2], nb_iter_min=1, nb_iter_max=2

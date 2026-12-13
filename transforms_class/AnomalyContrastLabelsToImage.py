@@ -6,6 +6,9 @@ from typing import Dict, List, Optional, Sequence, Union
 import torch
 import torchio as tio
 
+from transforms_class.tio_base import LabelsToImage, RandomLabelsToImage
+from utils.tio_compat import affine_array, scalar_image
+
 from transforms_class.anomaly_contrast import (
     DEFAULT_PAIRS,
     DEFAULT_ROLES,
@@ -21,7 +24,7 @@ from utils.logger import BLUE, RESET, YELLOW, configure_logging
 logger = logging.getLogger(__name__)
 
 
-class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
+class AnomalyContrastLabelsToImage(RandomLabelsToImage):
     """Random label-to-image with a guaranteed visibility of the anomalies.
 
     Each anomaly class is contrasted with its host tissue (healthy labels under it, from
@@ -157,7 +160,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
             logger.warning("%s[AnomalyContrast]%s violations %s", YELLOW, RESET, violations)
         return mu, stds, info
 
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
         if self.label_key is None:
             self.label_key = "label"
         label_map = subject[self.label_key].data
@@ -179,8 +182,7 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
                 wv = w[m].float() / scale
                 image[m] += wv * (torch.randn(wv.shape) * stds[c] + mu[c])
             transformed = subject
-            transformed.add_image(tio.ScalarImage(tensor=image[None], affine=subject[self.label_key].affine),
-                                  self.image_key)
+            transformed.add_image(scalar_image(image[None], affine_array(subject[self.label_key])), self.image_key)
             transformed["contrast_info"] = info
             return transformed
         arguments = {
@@ -192,10 +194,6 @@ class AnomalyContrastLabelsToImage(tio.RandomLabelsToImage):
             "discretize": self.discretize,
             "ignore_background": self.ignore_background,
         }
-        if hasattr(self, "add_include_exclude"):        # torchio <= 0.19 (fork used in production)
-            arguments = self.add_include_exclude(arguments)
-        elif hasattr(self, "_get_base_args"):           # recent torchio
-            arguments.update(self._get_base_args())
-        transformed = tio.LabelsToImage(**arguments)(subject)
+        transformed = LabelsToImage(**arguments, **self.base_kwargs())(subject)
         transformed["contrast_info"] = info
         return transformed

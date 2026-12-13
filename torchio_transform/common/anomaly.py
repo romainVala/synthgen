@@ -27,6 +27,8 @@ import numpy as np
 import torch
 import torchio as tio
 
+from utils.tio_compat import TIO2, image_like
+
 from .deferred import DeferredState, Layer
 from .fields import default_device
 from .labels import LabelTable, near_contact
@@ -201,23 +203,27 @@ class AnomalyTransform(tio.Transform):
         return tuple(slice(l, h) for l, h in zip(lo, hi)), lo
 
     # ---------------------------------------------------------------- torchio
-    @property
-    def supports_per_instance_params(self) -> bool:
-        return True
+    if TIO2:
+        @property
+        def supports_per_instance_params(self) -> bool:
+            return True
 
-    def make_params(self, batch: tio.SubjectsBatch) -> Dict:
-        n = self._resolve_n(batch)
-        if n is None:
-            return {"seed": self.draw_seed()}
-        params = {"seed": [self.draw_seed() for _ in range(n)]}
-        self._tag_batched(params, batch, n, None, ["seed"])
-        return params
+        def make_params(self, batch: tio.SubjectsBatch) -> Dict:
+            n = self._resolve_n(batch)
+            if n is None:
+                return {"seed": self.draw_seed()}
+            params = {"seed": [self.draw_seed() for _ in range(n)]}
+            self._tag_batched(params, batch, n, None, ["seed"])
+            return params
 
-    def apply_transform(self, batch: tio.SubjectsBatch, params: Dict) -> tio.SubjectsBatch:
-        seeds = params["seed"]
-        seeds = list(seeds) if isinstance(seeds, (list, tuple)) else [seeds] * batch.batch_size
-        it = iter(seeds)
-        return batch.map_subjects(lambda subject: self.apply_to_subject(subject, next(it)), copy=False)
+        def apply_transform(self, batch: tio.SubjectsBatch, params: Dict) -> tio.SubjectsBatch:
+            seeds = params["seed"]
+            seeds = list(seeds) if isinstance(seeds, (list, tuple)) else [seeds] * batch.batch_size
+            it = iter(seeds)
+            return batch.map_subjects(lambda subject: self.apply_to_subject(subject, next(it)), copy=False)
+    else:  # TorchIO 1 (reference runs): same draws, the seed is only in anomaly_params
+        def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+            return self.apply_to_subject(subject, self.draw_seed())
 
     def apply_to_subject(self, subject: tio.Subject, seed: int) -> tio.Subject:
         """The anomaly on one subject (3D label map), draws seeded by ``seed``."""
@@ -256,12 +262,13 @@ class AnomalyTransform(tio.Transform):
             params["work_factor"] = f
         labels, healthy = state.flush(mode=self.flush_interpolation)
         img.set_data(labels[None].to(img.data.dtype))
-        subject["__label_without_lesion"] = img.new_like(data=healthy[None].to(img.data.dtype))
-        meta = subject.metadata
-        meta["anomaly_groups"] = list(meta.get("anomaly_groups", [])) + groups
+        subject["__label_without_lesion"] = image_like(img, healthy[None].to(img.data.dtype))
+        subject["anomaly_groups"] = list(subject.get("anomaly_groups", [])) + groups
         # compatibility with the generate.py pipeline (anomaly maps, contrast)
-        meta["lesion_label_values"] = sorted({int(v) for g in meta["anomaly_groups"] for v in g.get("labels", {})})
-        meta["anomaly_params"] = list(meta.get("anomaly_params", [])) + [{"transform": type(self).__name__, **params}]
+        subject["lesion_label_values"] = sorted(
+            {int(v) for g in subject["anomaly_groups"] for v in g.get("labels", {})})
+        subject["anomaly_params"] = list(subject.get("anomaly_params", [])) + [
+            {"transform": type(self).__name__, **params}]
         if state.displacement is not None:
             params.update({k: round(v, 3) for k, v in field_stats(state.displacement, grid).items()})
         self.last_params = params

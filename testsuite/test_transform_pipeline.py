@@ -1,7 +1,10 @@
 import torch
 import torchio as tio
+
+from utils.tio_compat import label_map
 import pytest
 
+from transforms_class.tio_base import SynthTransform
 from transforms_class.transformPipeline import TransformPipeline
 
 
@@ -9,31 +12,31 @@ from transforms_class.transformPipeline import TransformPipeline
 # Helpers
 # ---------------------------------------------------------------------------
 
-class _AppendSuffix(tio.Transform):
+class _AppendSuffix(SynthTransform):
     """Appends a token to subject["suffix"] — useful to track execution order."""
     def __init__(self, token: str):
         super().__init__()
         self.token = token
 
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
         subject["suffix"] = subject.get("suffix", "") + self.token
         return subject
 
 
-class _CountCalls(tio.Transform):
+class _CountCalls(SynthTransform):
     """Records how many times it has been called."""
     def __init__(self):
         super().__init__()
         self.call_count = 0
 
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
         self.call_count += 1
         return subject
 
 
 def _make_subject() -> tio.Subject:
     tensor = torch.zeros(1, 4, 4, 4)
-    return tio.Subject(label=tio.LabelMap(tensor=tensor, affine=torch.eye(4)))
+    return tio.Subject(label=label_map(tensor, torch.eye(4).numpy()))
 
 
 # ---------------------------------------------------------------------------

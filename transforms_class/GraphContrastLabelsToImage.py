@@ -5,6 +5,8 @@ from typing import Dict, List, Optional, Sequence, Union
 import torch
 import torchio as tio
 
+from transforms_class.tio_base import LabelsToImage, RandomLabelsToImage, first_label_key
+
 from transforms_class import LabelTransform
 from transforms_class.contrast_graph import (
     anomaly_edges,
@@ -19,7 +21,7 @@ from utils.logger import BLUE, GREEN, RESET, YELLOW, configure_logging
 logger = logging.getLogger(__name__)
 
 
-class GraphContrastLabelsToImage(tio.RandomLabelsToImage):
+class GraphContrastLabelsToImage(RandomLabelsToImage):
     """Label-to-image with a guaranteed contrast between adjacent anomaly labels.
 
     Replaces ``RandomLabelsToImageConstraint``. The pairs to contrast are not
@@ -149,14 +151,9 @@ class GraphContrastLabelsToImage(tio.RandomLabelsToImage):
             logger.warning("%s[GraphContrast]%s violations %s", YELLOW, RESET, violations)
         return [mu[l] for l in labels], [stds[l] for l in labels], info
 
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    def transform_subject(self, subject: tio.Subject) -> tio.Subject:
         if self.label_key is None:
-            for name, image in subject.get_images_dict(intensity_only=False).items():
-                if isinstance(image, tio.LabelMap):
-                    self.label_key = name
-                    break
-            else:
-                raise RuntimeError(f"No label maps found in subject: {subject}")
+            self.label_key = first_label_key(subject)
 
         label_map = subject[self.label_key].data
         all_discrete = label_map.eq(label_map.float().round()).all()
@@ -189,11 +186,7 @@ class GraphContrastLabelsToImage(tio.RandomLabelsToImage):
             "discretize": self.discretize,
             "ignore_background": self.ignore_background,
         }
-        if hasattr(self, "add_include_exclude"):        # torchio <= 0.19 (fork used in production)
-            arguments = self.add_include_exclude(arguments)
-        elif hasattr(self, "_get_base_args"):           # recent torchio
-            arguments.update(self._get_base_args())
-        transform = tio.LabelsToImage(**arguments)
+        transform = LabelsToImage(**arguments, **self.base_kwargs())
         transformed = transform(subject)
         transformed["contrast_info"] = info
         return transformed
