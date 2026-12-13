@@ -180,5 +180,7 @@ def test_generate_end_to_end(tmp_path):
     assert [p["pool"] for p in d["pools"]] == [1, 2]
     l2i = [p["contrasts"][0]["label_to_image"][0] for p in d["pools"]]
     assert l2i[0]["name"] == "AnomalyContrastLabelsToImage"
+    # contrast_info written once per contrast, not again in the history entry
+    assert "contrast_info" not in l2i[0] and "edges" in d["pools"][0]["contrasts"][0]["contrast_info"]
     # tissue intensities drawn at the first pool, imposed exactly on the second (same_contrast_across_pools)
     assert all(l2i[1]["means"][k] == l2i[0]["means"][k] for k in l2i[1]["means"])

@@ -532,7 +532,9 @@ def generate_contrast(subject_down: tio.Subject, transforms: Dict[str, tio.Trans
     measured = tissue_intensity_stats(subject_img.synth_mri.data, subject_down.label_bin.data)
     return {
         "contrast": num_contrast, "image": op.basename(out_image),
-        "label_to_image": transform_params(applied_transforms(subject_img)),
+        # contrast_info is kept once, below (the history record of the contrast transform also holds it)
+        "label_to_image": [{k: v for k, v in e.items() if k != "contrast_info"}
+                           for e in transform_params(applied_transforms(subject_img))],
         "applied_params": subject_img.get("applied_params", []),
         "contrast_info": cinfo,
         "tissue_intensity": {tissue_names.get(v, str(v)): st for v, st in measured.items()},
