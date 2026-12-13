@@ -10,10 +10,17 @@ contrast part, see the plans):
 * ``anomaly_groups``: one entry per inserted lesion, with the declared host
   tissue of each of its labels;
 * every random draw recorded in ``anomaly_params`` (for the history / CSV).
+
+TorchIO v2: the transform is a ``tio.Transform`` (``nn.Module``) with the hooks
+``make_params(batch)`` / ``apply_transform(batch, params)``. The only parameter drawn
+before the data is seen is a **seed**: every anomaly draw depends on the labels
+(points picked in masks...), so it is done inside :meth:`generate` with a generator
+seeded by it. The history then holds ``{"seed": s}`` and
+``transform.apply_with_params(subject, {"seed": s})`` replays the exact anomaly; the
+detailed draws stay in the subject metadata ``anomaly_params``.
 """
 from __future__ import annotations
 
-import random
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -48,7 +55,7 @@ def bernoulli(p: float, gen: torch.Generator) -> bool:
 
 
 BASE_KWARGS = ("labels_csv", "groups", "groups_file", "label_key", "field_spacing_mm", "flush_interpolation",
-               "seed", "fixed", "dura_contact_mm", "device", "p", "include", "exclude")
+               "seed", "fixed", "dura_contact_mm", "device", "p", "copy", "include", "exclude")
 
 
 def preset_init(obj, cls, type, kwargs) -> bool:
@@ -61,14 +68,12 @@ def preset_init(obj, cls, type, kwargs) -> bool:
         obj.sub = [cls(type=t, **kwargs) for t in type]
         obj.type = list(type)
         AnomalyTransform.__init__(obj, **{k: v for k, v in kwargs.items() if k in BASE_KWARGS})
-        obj.args_names = ["labels_csv", "type"]
         return True
     if type not in cls.TYPE_PRESETS:
         raise ValueError(f"{cls.__name__}: unknown type {type!r}, expected one of {list(cls.TYPE_PRESETS)} or 'all'")
     obj.sub = None
     obj.type = type
     obj._init(**{**cls.TYPE_PRESETS[type], **kwargs})
-    obj.args_names = ["labels_csv", "type"]
     return False
 
 
@@ -161,14 +166,19 @@ class AnomalyTransform(tio.Transform):
         self.fixed = list(fixed)
         self.dura_contact_mm = dura_contact_mm
         self.work_spacing_mm = work_spacing_mm
-        # torchio rebuilds transforms from their history with these arguments
-        self.args_names = ["labels_csv"]
         self.device = default_device(device)
 
     # ------------------------------------------------------------------ helpers
-    def generator(self) -> torch.Generator:
+    def draw_seed(self) -> int:
+        """The seed of one application: ``self.seed`` if set, else drawn from the torch RNG
+        (so ``torch.manual_seed`` makes a whole pipeline reproducible)."""
+        if self.seed is not None:
+            return int(self.seed)
+        return int(torch.randint(0, 2 ** 31 - 1, (1,)))
+
+    def generator(self, seed: Optional[int] = None) -> torch.Generator:
         g = torch.Generator()
-        g.manual_seed(self.seed if self.seed is not None else random.randint(0, 2 ** 31 - 1))
+        g.manual_seed(self.draw_seed() if seed is None else int(seed))
         return g
 
     def fixed_mask(self, lab: torch.Tensor, spacing) -> torch.Tensor:
@@ -191,7 +201,26 @@ class AnomalyTransform(tio.Transform):
         return tuple(slice(l, h) for l, h in zip(lo, hi)), lo
 
     # ---------------------------------------------------------------- torchio
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    @property
+    def supports_per_instance_params(self) -> bool:
+        return True
+
+    def make_params(self, batch: tio.SubjectsBatch) -> Dict:
+        n = self._resolve_n(batch)
+        if n is None:
+            return {"seed": self.draw_seed()}
+        params = {"seed": [self.draw_seed() for _ in range(n)]}
+        self._tag_batched(params, batch, n, None, ["seed"])
+        return params
+
+    def apply_transform(self, batch: tio.SubjectsBatch, params: Dict) -> tio.SubjectsBatch:
+        seeds = params["seed"]
+        seeds = list(seeds) if isinstance(seeds, (list, tuple)) else [seeds] * batch.batch_size
+        it = iter(seeds)
+        return batch.map_subjects(lambda subject: self.apply_to_subject(subject, next(it)), copy=False)
+
+    def apply_to_subject(self, subject: tio.Subject, seed: int) -> tio.Subject:
+        """The anomaly on one subject (3D label map), draws seeded by ``seed``."""
         img = subject[self.label_key]
         lab = img.data[0].to(torch.int16)
         spacing = tuple(float(s) for s in img.spacing)
@@ -216,8 +245,8 @@ class AnomalyTransform(tio.Transform):
         ws = WorkState(state, f)
         lab_w = lab[ws.c::f, ws.c::f, ws.c::f].contiguous().to(self.device) if f > 1 else lab
         spacing_w = tuple(sp * f for sp in spacing)
-        gen = self.generator()
-        params: Dict = {}
+        gen = self.generator(seed)
+        params: Dict = {"seed": int(seed)}
         groups: List[Dict] = []
         self.generate(ws, lab_w, spacing_w, gen, params, groups)
         if f > 1:  # centres reported in full-resolution voxels
@@ -227,12 +256,12 @@ class AnomalyTransform(tio.Transform):
             params["work_factor"] = f
         labels, healthy = state.flush(mode=self.flush_interpolation)
         img.set_data(labels[None].to(img.data.dtype))
-        subject["__label_without_lesion"] = tio.LabelMap(tensor=healthy[None], affine=img.affine)
-        subject["anomaly_groups"] = subject.get("anomaly_groups", []) + groups
+        subject["__label_without_lesion"] = img.new_like(data=healthy[None].to(img.data.dtype))
+        meta = subject.metadata
+        meta["anomaly_groups"] = list(meta.get("anomaly_groups", [])) + groups
         # compatibility with the generate.py pipeline (anomaly maps, contrast)
-        vals = sorted({int(v) for g in subject["anomaly_groups"] for v in g.get("labels", {})})
-        subject["lesion_label_values"] = vals
-        subject["anomaly_params"] = subject.get("anomaly_params", []) + [{"transform": type(self).__name__, **params}]
+        meta["lesion_label_values"] = sorted({int(v) for g in meta["anomaly_groups"] for v in g.get("labels", {})})
+        meta["anomaly_params"] = list(meta.get("anomaly_params", [])) + [{"transform": type(self).__name__, **params}]
         if state.displacement is not None:
             params.update({k: round(v, 3) for k, v in field_stats(state.displacement, grid).items()})
         self.last_params = params

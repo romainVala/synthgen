@@ -95,8 +95,6 @@ class DeformTissue(AnomalyTransform):
 
     def __init__(self, type="custom", **kwargs):
         preset_init(self, DeformTissue, type, kwargs)
-        if self.type == "custom":  # torchio rebuilds the transform from its history with these arguments
-            self.args_names = ["labels_csv", "type", "deformations"]
 
     def _init(self, deformations: Optional[Sequence[Dict]] = None, **kwargs):
         super().__init__(**kwargs)
