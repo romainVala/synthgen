@@ -94,12 +94,17 @@ def test_work_grid_at_half_mm():
     assert not torch.equal(out["label"].data, lab)
 
 
-def _gm_dots_in_wm(healthy):
+#: SujAllen at 1 mm (majority-vote pooling of the 0.25 mm full map, head bounding box), table label_AllenB
+ALLEN_1MM = os.path.join(os.path.dirname(__file__), "data", "SujAllen_1mm_label.nii.gz")
+ALLEN_CSV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "labels", "label_AllenB.csv")
+
+
+def _gm_dots_in_wm(healthy, labels_csv=ALLEN_CSV):
     """Number of GM components (26-conn) whose neighbours are >= 95 % WM."""
     import numpy as np
     from scipy import ndimage as ndi
     from torchio_transform.common.labels import LabelTable, mask_of
-    tab = LabelTable(LABELS_CSV)
+    tab = LabelTable(labels_csv)
     gm = mask_of(healthy, tab.ids("GM")).cpu().numpy()
     wm = mask_of(healthy, tab.ids("WM")).cpu().numpy()
     cc, _ = ndi.label(gm, structure=np.ones((3, 3, 3)))
@@ -113,24 +118,24 @@ def _gm_dots_in_wm(healthy):
 
 
 def test_gm_eaten_islands_removed_and_field_stats():
-    """The "GM eaten" edit (work grid 1 mm, labels 0.5 mm) cut GM dots off the cortex,
-    inside the WM; postprocess removes them. The jacobian statistics of the mass
-    effect are recorded in anomaly_params."""
-    kw = dict(type="glioblastoma", p_eat_gm=1.0, edema_extra_proba=1.0, **CPU)
-    dots = {}
-    for rm in (False, True):  # seed 3: infiltrating (no mass effect), GM dots left in the WM
+    """Real labels (SujAllen 1 mm) with a 2 mm work grid, as 0.25 mm labels with the 1 mm one:
+    the "GM eaten" edit cut GM dots off the cortex, inside the WM; postprocess removes them.
+    The jacobian statistics of the mass effect are recorded in anomaly_params."""
+    from utils.topology import group_components
+    kw = dict(type="glioblastoma", p_eat_gm=1.0, edema_extra_proba=1.0, work_spacing_mm=2.0, labels_csv=ALLEN_CSV)
+    assert group_components(tio.LabelMap(ALLEN_1MM).data, (1.0,) * 3, ["GM"], ALLEN_CSV)["GM"]["n"] == 1
+    res = {}
+    for rm in (False, True):  # seed 1: mass effect, GM dots left in the WM without the clean-up
         t = PushingAnomaly(eat_gm_remove_islands=rm, **kw)
-        out = t.apply_to_subject(phantom_subject(shape=(160, 176, 160), spacing=0.5), 3)
-        assert out["anomaly_params"][-1]["gm_eaten"]
-        dots[rm] = _gm_dots_in_wm(out["__label_without_lesion"].data[0])
+        out = t.apply_to_subject(tio.Subject(label=tio.LabelMap(ALLEN_1MM)), 1)
+        healthy = out["__label_without_lesion"].data[0]
+        res[rm] = (_gm_dots_in_wm(healthy), group_components(healthy, (1.0,) * 3, ["GM"], ALLEN_CSV)["GM"]["n"])
+        p = out["anomaly_params"][-1]
+        assert p["gm_eaten"] and p["mass_effect_A_mm"] > 0
+        assert 0 < p["min_jacobian"] < 1 < p["max_jacobian"]
+        assert p["frac_jacobian_le0"] == 0.0 and p["max_displacement_mm"] > 0
     assert t.last_params["gm_islands_removed"] > 0
-    assert dots[False] > 0 and dots[True] == 0
-    # seed 4: mass effect (diffeomorphic, no folding)
-    out = PushingAnomaly(**kw).apply_to_subject(phantom_subject(shape=(160, 176, 160), spacing=0.5), 4)
-    p = out["anomaly_params"][-1]
-    assert p["mass_effect_A_mm"] > 0
-    assert 0 < p["min_jacobian"] < 1 < p["max_jacobian"]
-    assert p["frac_jacobian_le0"] == 0.0 and p["max_displacement_mm"] > 0
+    assert res[False][0] > 0 and res[True] == (0, 1)
 
 
 def test_one_device_setting(subject):
