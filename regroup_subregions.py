@@ -11,9 +11,8 @@ The tissue of a label (``tissueRegion``) is read, by label value, from ``--tissu
 maps were made with (default ``--table``). Label values come from ``--table`` by name; only names changed
 between the table versions, not values.
 
-Checks: every voxel of a file's mask gets a non-zero code (the old function raises otherwise; here they
-are counted) and every non-background voxel gets a fine label. Remaining unlabelled voxels of a tissue (at
-most ``--fill-max``) take the label of the nearest labelled voxel of the same tissue (counted in the report).
+Checks (errors, as in the old function): every voxel of a file's mask gets a non-zero code, and every
+non-background voxel ends with a fine label.
 
     python regroup_subregions.py LABEL_MAP --table labels/RL_All_label_remap.csv \
         --tissue-table OLD_TABLE.csv --regions CSF WM Cereb Head GM Thal deep_nuclei Skull -o OUT_DIR
@@ -67,27 +66,7 @@ def paste(img: nib.Nifti1Image, ref: nib.Nifti1Image) -> np.ndarray:
     return out
 
 
-def fill_nearest(out: np.ndarray, tissue: np.ndarray, t: int, fill_max: int) -> int:
-    """Unlabelled voxels of tissue ``t`` take the fine label of the nearest labelled voxel of the same tissue
-    (only if they are at most ``fill_max`` voxels); returns the number filled."""
-    from scipy.ndimage import distance_transform_edt
-    gap = (tissue == t) & (out == 0)
-    n = int(gap.sum())
-    if n == 0 or n > fill_max:
-        return 0
-    idx = np.argwhere(tissue == t)
-    lo, hi = idx.min(0), idx.max(0) + 1
-    box = tuple(slice(a, b) for a, b in zip(lo, hi))
-    o, g = out[box], gap[box]
-    src = (tissue[box] == t) & (o > 0)
-    if not src.any():
-        return 0
-    _, near = distance_transform_edt(~src, return_indices=True)
-    o[g] = o[tuple(ix[g] for ix in near)]
-    return n
-
-
-def regroup(label_map: str, table: pd.DataFrame, regions, region_path: str = None, fill_max: int = 0,
+def regroup(label_map: str, table: pd.DataFrame, regions, region_path: str = None,
             tissue_table: pd.DataFrame = None):
     ref = nib.load(label_map)
     tissue = np.asarray(ref.dataobj).astype(np.int16)
@@ -116,20 +95,15 @@ def regroup(label_map: str, table: pd.DataFrame, regions, region_path: str = Non
         m = np.isin(tissue, sources)
         out[m] = lut[codes[m]]
         uncovered = int((codes[m] == 0).sum())
-        report["regions"][reg] = {"file": os.path.basename(nii[0]), "tissues": sources, "voxels": int(m.sum()),
-                                  "uncovered": uncovered}
-        logger.info("%s: %d voxels of tissues %s, %d without code", reg, int(m.sum()), sources, uncovered)
+        if uncovered:
+            raise ValueError(f"{reg}: {uncovered} voxels of tissues {sources} without code in {nii[0]}")
+        report["regions"][reg] = {"file": os.path.basename(nii[0]), "tissues": sources, "voxels": int(m.sum())}
+        logger.info("%s: %d voxels of tissues %s", reg, int(m.sum()), sources)
     names = table.drop_duplicates("tissueRegion").set_index("tissueRegion")["tissueRegion_Name"]
     gap = (tissue > 0) & (out == 0)
-    report["filled_nearest_per_tissue"] = {}
-    if fill_max and gap.any():
-        for t in np.unique(tissue[gap]).tolist():
-            n = fill_nearest(out, tissue, int(t), fill_max)
-            if n:
-                report["filled_nearest_per_tissue"][str(names.get(int(t), t))] = n
-        gap = (tissue > 0) & (out == 0)
-    report["unlabelled_per_tissue"] = {str(names.get(int(t), t)): int(c)
-                                       for t, c in zip(*np.unique(tissue[gap], return_counts=True))}
+    if gap.any():
+        bad = {str(names.get(int(t), t)): int(c) for t, c in zip(*np.unique(tissue[gap], return_counts=True))}
+        raise ValueError(f"voxels without fine label per tissue: {bad}")
     vals, counts = np.unique(out, return_counts=True)
     report["n_labels"] = int((vals > 0).sum())
     report["absent_table_labels"] = sorted(set(table.label.astype(int)) - set(vals.tolist()) - {0})
@@ -144,8 +118,6 @@ def main():
     p.add_argument("--regions", nargs="+", default=VASCULAR_REGIONS)
     p.add_argument("-o", "--out-dir", required=True)
     p.add_argument("--suffix", default="_r025_label_full")
-    p.add_argument("--fill-max", type=int, default=100000,
-                   help="per tissue, at most this many unlabelled voxels are filled by nearest neighbour (0: none)")
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     table = pd.read_csv(a.table, comment="#").dropna(subset=["label", "tissueRegion"])
@@ -154,7 +126,7 @@ def main():
     os.makedirs(a.out_dir, exist_ok=True)
     for f in a.label_maps:
         t0 = time.time()
-        img, rep = regroup(f, table, a.regions, fill_max=a.fill_max, tissue_table=tissue_table)
+        img, rep = regroup(f, table, a.regions, tissue_table=tissue_table)
         suj = re.split(r"_r0\d\d", os.path.basename(f))[0]
         out = os.path.join(a.out_dir, f"{suj}{a.suffix}.nii.gz")
         img.header.set_data_dtype(np.int16)
@@ -163,11 +135,7 @@ def main():
                    tissue_table=a.tissue_table and os.path.abspath(a.tissue_table), time_s=round(time.time() - t0, 1))
         with open(out.replace(".nii.gz", "_regroup.json"), "w") as fh:
             json.dump(rep, fh, indent=1)
-        bad = rep["unlabelled_per_tissue"]
-        logger.info("%s -> %s : %d labels, unlabelled %s, %.0fs", suj, out, rep["n_labels"], bad or "none",
-                    rep["time_s"])
-        if bad:
-            logger.error("%s: voxels without fine label %s", suj, bad)
+        logger.info("%s -> %s : %d labels, %.0fs", suj, out, rep["n_labels"], rep["time_s"])
 
 
 if __name__ == "__main__":
