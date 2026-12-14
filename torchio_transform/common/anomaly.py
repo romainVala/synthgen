@@ -261,6 +261,9 @@ class AnomalyTransform(tio.Transform):
                     p["center_vox"] = ws.to_full(p["center_vox"])
             params["work_factor"] = f
         labels, healthy = state.flush(mode=self.flush_interpolation)
+        labels, healthy = self.postprocess(state, labels, healthy, params)
+        if state.displacement is not None:  # local deformation: jacobian / displacement statistics
+            params.update({k: round(v, 4) for k, v in field_stats(state.displacement, grid).items()})
         img.set_data(labels[None].to(img.data.dtype))
         subject["__label_without_lesion"] = image_like(img, healthy[None].to(img.data.dtype))
         subject["anomaly_groups"] = list(subject.get("anomaly_groups", [])) + groups
@@ -269,10 +272,13 @@ class AnomalyTransform(tio.Transform):
             {int(v) for g in subject["anomaly_groups"] for v in g.get("labels", {})})
         subject["anomaly_params"] = list(subject.get("anomaly_params", [])) + [
             {"transform": type(self).__name__, **params}]
-        if state.displacement is not None:
-            params.update({k: round(v, 3) for k, v in field_stats(state.displacement, grid).items()})
         self.last_params = params
         return subject
 
     def generate(self, state: DeferredState, lab: torch.Tensor, spacing, gen, params: Dict, groups: List[Dict]):
         raise NotImplementedError
+
+    def postprocess(self, state: DeferredState, labels: torch.Tensor, healthy: torch.Tensor,
+                    params: Dict) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Full-resolution edit of the flushed (labels, healthy); default: none."""
+        return labels, healthy

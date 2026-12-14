@@ -23,6 +23,7 @@ from typing import List, Optional, Sequence, Tuple
 import torch
 import torch.nn.functional as F
 
+from .labels import mask_of
 from .warp import WarpGrid, apply_to_labels, compose, sample_labels_at, _full_sampling_coords
 
 
@@ -149,7 +150,7 @@ class DeferredState:
         dst = out if layer.target == "labels" else healthy
         old_healthy = healthy[sl].to(dev)
         if layer.only_on is not None:
-            paint = paint & torch.isin(old_healthy, torch.tensor(list(layer.only_on), device=dev))
+            paint = paint & mask_of(old_healthy, layer.only_on)  # LUT: isin broadcasts on big blocks
         if layer.target == "healthy":
             # edit of the healthy volume; visible in the labels only where no lesion was painted
             out_sub = out[sl].to(dev)

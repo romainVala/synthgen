@@ -4,7 +4,7 @@ import os
 import os.path as op
 import tempfile
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
@@ -18,6 +18,7 @@ from utils.config import get_label_set_config, load_config, tissue_names_from
 from utils.transform_parsing import get_default_labels_csv, resolve_transform_anatomies
 from utils.resample import pool_remap, reduce_resolution, rescale_affine_corrected
 from utils.subject_loading import add_subregions_labels, load_subject
+from utils.topology import group_components
 from utils.sample_outputs import (append_metrics_row, build_output_path, label_volumes, metrics_row, pool_mode,
                                   res_tag, save_image_int16, save_partial_volumes, sym_original,
                                   tissue_intensity_stats, transform_params, write_info)
@@ -418,8 +419,11 @@ def stage_history(subject: tio.Subject) -> Dict:
 
 
 def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: str, label_file: str,
-                   output_name: str, output_dir: str, label_name_to_value: Dict[str, int]) -> Tuple[Dict, str]:
-    """Save the native resolution labels (with / without anomalies); return the sample info and its path."""
+                   output_name: str, output_dir: str, label_name_to_value: Dict[str, int],
+                   topology_in: Optional[Dict] = None, topology_groups: Sequence[str] = ()) -> Tuple[Dict, str]:
+    """Save the native resolution labels (with / without anomalies); return the sample info and its path.
+    ``topology_in``: components of the tissue groups of the input labels (before the anomalies and the
+    spatial transforms), compared with those of the healthy output (``__label_without_lesion``)."""
     t_stage = time.time()
     value_to_name = {int(v): k for k, v in label_name_to_value.items()}
     spacing_hr = tuple(float(v) for v in subject_spatial.label.spacing)
@@ -442,6 +446,13 @@ def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: st
                                                value_to_name) if has_noles else None),
         "pools": [],
     }
+    if topology_groups:
+        t_topo = time.time()
+        out_lab = subject_spatial["__label_without_lesion"] if has_noles else subject_spatial.label
+        info["topology"] = {"groups": list(topology_groups), "connectivity": 26, "input": topology_in or {},
+                            "output_healthy" if has_noles else "output": group_components(
+                                out_lab.data, spacing_hr, topology_groups, get_default_labels_csv())}
+        info["topology"]["time_s"] = round(time.time() - t_topo, 1)
     info_path = build_output_path(output_dir, output_name, "Info", subject_spatial["suffix"], "st").replace(
         ".nii.gz", ".json")
     return info, info_path
@@ -449,7 +460,8 @@ def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: st
 
 def save_pooled_labels(subject_spatial: tio.Subject, nb_pool: int, spacing_hr: Tuple[float, ...], output_name: str,
                        output_dir: str, label_name_to_value: Dict[str, int], synth_map: Dict[int, int],
-                       tissue_names: Dict[int, str]) -> Tuple[tio.Subject, Dict, str]:
+                       tissue_names: Dict[int, str],
+                       topology_groups: Sequence[str] = ()) -> Tuple[tio.Subject, Dict, str]:
     """
     Pool the labels by nb_pool and save them: full labels (majority vote, with / without anomalies), tissue labels
     (3D majority + 4D partial volumes). Return the pooled subject (input of the label-to-image transform), the pool
@@ -484,6 +496,9 @@ def save_pooled_labels(subject_spatial: tio.Subject, nb_pool: int, spacing_hr: T
     pool_info = {"pool": nb_pool, "res_mm": res_mm,
                  "volumes_tissue_mm3": label_volumes(subject_down.label_bin.data, res_mm, tissue_names),
                  "contrasts": []}
+    if topology_groups:  # components of the pooled healthy labels (what LabNoLes shows)
+        pooled = noles_p if noles_p is not None else full_p
+        pool_info["topology"] = group_components(pooled.data, res_mm, topology_groups, get_default_labels_csv())
     return subject_down, pool_info, rs
 
 
@@ -559,7 +574,8 @@ def generate_one_subject(
     pre_pool_after_preproc_dilate: int = 0,
     nb_out_contrast: int = 1,
     get_label_only: bool = False,
-    label_name_few_to_label_name_all: Dict[str, str] = None
+    label_name_few_to_label_name_all: Dict[str, str] = None,
+    topology_groups: Sequence[str] = ("GM",),
 ) -> tio.Subject:
     """
     Generate one synthetic subject (image and labels), apply all transforms, and save outputs to disk.
@@ -615,6 +631,10 @@ def generate_one_subject(
     label_name_few_to_label_name_all : Dict[str, str], optional
         Mapping from short label names to full label names (used for remapping in subregions), by default=None.
 
+    topology_groups : sequence of str, optional
+        Tissue groups (label table) whose 26-connected components are counted before (input labels) and
+        after (healthy output, HR and each pool): Info json ``topology`` and metrics.csv ``ncc_*``, by default GM.
+
     Returns
     -------
     tio.Subject
@@ -636,6 +656,8 @@ def generate_one_subject(
         preprocessing_target_map
     )
     full_history["preprocessing"] = stage_history(preprocessed_subject)
+    topology_in = (group_components(preprocessed_subject.label.data, preprocessed_subject.label.spacing,
+                                    topology_groups, get_default_labels_csv()) if topology_groups else None)
 
     subject_anomalies, label_name_to_value = anomalies_subject(
         preprocessed_subject,
@@ -653,7 +675,7 @@ def generate_one_subject(
 
     # High resolution labels (after the spatial transforms) + sample info
     info, info_path = save_hr_labels(subject_spatial, full_history, sujname, label_file, output_name, output_dir,
-                                     label_name_to_value)
+                                     label_name_to_value, topology_in, topology_groups)
     if get_label_only:
         write_info(info_path, info)
         return subject_anomalies
@@ -668,7 +690,8 @@ def generate_one_subject(
     for nb_pool in nb_pools:
         t_pool = time.time()
         subject_down, pool_info, rs = save_pooled_labels(subject_spatial, nb_pool, info["spacing_hr_mm"], output_name,
-                                                         output_dir, label_name_to_value, synth_map, tissue_names)
+                                                         output_dir, label_name_to_value, synth_map, tissue_names,
+                                                         topology_groups)
         for num_contrast in range(1, nb_out_contrast + 1):
             c_entry = generate_contrast(subject_down, transforms, num_contrast, nb_out_contrast, nb_pool, rs,
                                         output_name, output_dir, tissue_names,
@@ -801,7 +824,8 @@ def main(args: argparse.Namespace):
                 pre_pool_after_preproc_dilate=config.dataset["pre_pool_after_preproc_dilate"],
                 nb_out_contrast=args.nb_contrast,
                 get_label_only=args.get_label_only,
-                label_name_few_to_label_name_all=label_name_few_to_label_name_all
+                label_name_few_to_label_name_all=label_name_few_to_label_name_all,
+                topology_groups=config.dataset.get("topology_groups", ["GM"]),
             )
 
 if __name__ == "__main__":

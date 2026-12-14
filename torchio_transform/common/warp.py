@@ -149,11 +149,23 @@ def jacobian_determinant(d: torch.Tensor, grid: WarpGrid) -> torch.Tensor:
 
 
 def field_stats(d: torch.Tensor, grid: WarpGrid) -> dict:
-    """min jacobian and max displacement (mm), for logging."""
+    """Jacobian and displacement statistics of a (pull-back) field, on the coarse grid.
+
+    ``min_jacobian`` <= 0 means folding (the labels are torn / duplicated);
+    ``frac_jacobian_le0`` is the fraction of the moving nodes (non-zero displacement)
+    where it happens; ``min``/``max_jacobian`` < 1 / > 1 = local stretching /
+    compression of the tissue (pull-back: det > 1 samples a larger source region).
+    Cheap: the coarse grid has ~1e6 nodes whatever the label resolution."""
     disp_mm = d / grid.mm_to_full_vox(1.0)
+    jac = jacobian_determinant(d, grid)
+    norm = disp_mm.norm(dim=1)[0]
+    moving = norm > 1e-3
+    n_mov = int(moving.sum())
     return {
-        "min_jacobian": float(jacobian_determinant(d, grid).min()),
-        "max_displacement_mm": float(disp_mm.norm(dim=1).max()),
+        "min_jacobian": float(jac.min()),
+        "max_jacobian": float(jac.max()),
+        "frac_jacobian_le0": float((jac[moving] <= 0).sum()) / n_mov if n_mov else 0.0,
+        "max_displacement_mm": float(norm.max()),
     }
 
 

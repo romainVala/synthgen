@@ -35,6 +35,7 @@ import torch
 
 from ..common.anomaly import AnomalyTransform, bernoulli, draw_int, draw_range
 from ..common.deferred import Layer
+from ..common.labels import mask_of
 from ..common.fields import distance_to_capped, gaussian_random_field, geodesic_distance, mm_to_vox
 from ..common.shapes import draw_shape, inner_distance, outer_distance
 from ..common.warp import anchored_velocity, finalize, fixed_region_weight
@@ -213,6 +214,8 @@ class PushingAnomaly(AnomalyTransform):
     edema_labels : host group -> edema label name.
     p_eat_gm : probability that the GM under the edema is "eaten": GM edema
         becomes WM edema and the healthy volume turns GM -> WM there.
+    eat_gm_remove_islands : remove the GM dots that the "GM eaten" edit cuts off the
+        cortex inside the WM (see :meth:`postprocess`).
     mass_effect_frac / mass_effect_max_mm : push amplitude A = frac x radius, capped.
     ring_modulation : relative GRF modulation of the ring thickness.
     anomaly_name : name of the layer and of the ``anomaly_groups`` entry.
@@ -256,6 +259,7 @@ class PushingAnomaly(AnomalyTransform):
         edema_speed: Optional[Dict[str, float]] = None,
         edema_labels: Optional[Dict[str, str]] = None,
         p_eat_gm: float = 0.25,
+        eat_gm_remove_islands: bool = True,
         mass_effect_frac=(0.3, 0.8),
         mass_effect_max_mm: float = 16.0,
         core_label="Tumor_core",
@@ -302,6 +306,7 @@ class PushingAnomaly(AnomalyTransform):
         self.edema_speed = edema_speed or DEFAULT_EDEMA_SPEED
         self.edema_labels = edema_labels or DEFAULT_EDEMA_LABELS
         self.p_eat_gm = p_eat_gm
+        self.eat_gm_remove_islands = eat_gm_remove_islands
         self.mass_effect_frac, self.mass_effect_max_mm = mass_effect_frac, mass_effect_max_mm
         self.core_v = self.table.value(core_label)
         self.necro_v = self.table.value(necrosis_label)
@@ -316,6 +321,91 @@ class PushingAnomaly(AnomalyTransform):
         self.cyst_label, self.calcification_label = cyst_label, calcification_label
         self.cyst_v = self.table.value(cyst_label) if cyst_label in self.table.value_of else None
         self.calc_v = self.table.value(calcification_label) if calcification_label in self.table.value_of else None
+
+    # ------------------------------------------------------------- postprocess
+    def postprocess(self, state, labels, healthy, params):
+        """Remove the GM islands cut off by the "GM eaten" edit (full resolution).
+
+        The edit turns the GM under the edema into WM. Its mask (computed on the work
+        grid, cut by the edema boundary and its GRF modulation) leaves GM pieces that
+        are no longer connected to the cortex: isolated GM dots inside the WM.
+        In a box around each ``gm_eaten`` layer, a GM component (tissue level,
+        26-connectivity) is removed when (1) it does not reach the box border,
+        (2) it is new (its GM before the edit was larger) and (3) at least 95 % of
+        the voxels around it are WM (or edema / lesion) in the healthy volume: a dot
+        in the WM, not a piece of cortex touching the CSF. It takes the nearest non-GM
+        label (healthy: WM; labels: WM or edema). Pre-existing GM islands are kept."""
+        layers = [la for la in state.layers if la.name == "gm_eaten"]
+        if not layers or not any(t.eat_gm_remove_islands for t in (self.sub or [self])):
+            return labels, healthy
+        import math
+        import numpy as np
+        from scipy import ndimage as ndi
+        gm_ids = self.table.ids("GM")
+        wm_ids = self.table.ids("WM")
+        S = state.grid.full_shape
+        st26 = np.ones((3, 3, 3), bool)
+        n_removed = 0
+        for la in layers:
+            margin = 2 + la.scale
+            if la.psi is not None:
+                margin += int(math.ceil(float(la.psi.abs().max())))
+            lo = [max(0, la.offset[a] - margin) for a in range(3)]
+            hi = [min(S[a], la.offset[a] + la.values.shape[a] * la.scale + margin) for a in range(3)]
+            box = tuple(slice(l, h) for l, h in zip(lo, hi))
+            gm_after = mask_of(healthy[box], gm_ids).cpu().numpy()
+            cc, n = ndi.label(gm_after, structure=st26)
+            if n <= 1:
+                continue
+            border = np.zeros(gm_after.shape, bool)
+            for a in range(3):
+                idx = [slice(None)] * 3
+                idx[a] = [0, -1]
+                border[tuple(idx)] = True
+            inner = np.setdiff1d(np.arange(1, n + 1), np.unique(cc[border]))
+            if not len(inner):
+                continue
+            # GM before the edit (base through the composed field, slab by slab)
+            before = torch.cat([state._sample_base((slice(z, min(z + 32, hi[0])), box[1], box[2]))
+                                for z in range(lo[0], hi[0], 32)])
+            gm_before = mask_of(before, gm_ids).cpu().numpy()
+            cb, _ = ndi.label(gm_before, structure=st26)
+            size_b = np.bincount(cb.ravel())
+            size_a = np.bincount(cc.ravel())
+            # host = WM in the healthy volume, or anything the lesion painted (edema) in the labels
+            host = mask_of(healthy[box], wm_ids).cpu().numpy() | (labels[box] != healthy[box]).cpu().numpy()
+            objs = ndi.find_objects(cc)
+            isl = np.zeros(gm_after.shape, bool)
+            for k in inner:
+                sl = tuple(slice(max(0, s_.start - 1), s_.stop + 1) for s_ in objs[k - 1])
+                comp = cc[sl] == k
+                kb = cb[sl][comp][0]
+                if size_b[kb] <= size_a[k]:  # unchanged by the edit: pre-existing island
+                    continue
+                ring = ndi.binary_dilation(comp, st26) & ~comp
+                if host[sl][ring].mean() >= 0.95:
+                    isl[sl] |= comp
+                    n_removed += 1
+            if not isl.any():
+                continue
+            # nearest non-GM label, on the bounding box of the islands (+ margin)
+            z, y, x = np.nonzero(isl)
+            m = 8
+            sub = tuple(slice(max(0, int(v.min()) - m), int(v.max()) + m + 1) for v in (z, y, x))
+            gbox = tuple(slice(b.start + s_.start, b.start + min(s_.stop, b.stop - b.start)) for b, s_ in zip(box, sub))
+            isl_s = isl[sub]
+            for vol in (labels, healthy):  # labels first: compared with the unedited healthy
+                v = vol[gbox].cpu().numpy()
+                src = ~(mask_of(vol[gbox], gm_ids).cpu().numpy()) & (v != 0)
+                if not src.any():
+                    continue
+                _, ind = ndi.distance_transform_edt(~src, return_indices=True)
+                fill = v[tuple(ind)]
+                show = isl_s & (v == healthy[gbox].cpu().numpy()) if vol is labels else isl_s
+                v = np.where(show, fill, v)
+                vol[gbox] = torch.from_numpy(v).to(vol.device, vol.dtype)
+        params["gm_islands_removed"] = n_removed
+        return labels, healthy
 
     # ------------------------------------------------------------- targets
     def target_mask(self, lab, spacing, spec):
@@ -586,9 +676,17 @@ class PushingAnomaly(AnomalyTransform):
                     _, ind = distance_transform_edt(~wm, return_indices=True)
                     h = healthy.cpu().numpy()
                     nearest_wm = torch.from_numpy(h[tuple(ind)])
-                    edit = torch.where(gm_edema.cpu(), nearest_wm, torch.zeros_like(nearest_wm))
+                    eaten = gm_edema
+                    if getattr(state, "f", 1) > 1:
+                        # work grid coarser than the labels: the mask misses the GM voxels between two
+                        # work voxels (thin GM films left along the eaten zone, broken into dots by
+                        # the pooling): one work voxel more, painted only on the GM (only_on)
+                        eaten = torch.nn.functional.max_pool3d(gm_edema[None, None].float(), 3, 1, 1)[0, 0] > 0
+                    edit = torch.where(eaten.cpu(), nearest_wm, torch.zeros_like(nearest_wm))
+                    # only on the GM (the work mask does not follow the 0.25 mm GM border);
+                    # the GM pieces cut off by the edit are removed in :meth:`postprocess`
                     state.add_layer(Layer(values=edit.to(torch.int16), offset=tuple(lo), target="healthy",
-                                          name="gm_eaten"))
+                                          name="gm_eaten", only_on=self.table.ids("GM")))
         state.add_layer(Layer(values=lesion.cpu(), offset=tuple(lo), name=self.anomaly_name))
         params["volume_vox"] = int((lesion > 0).sum())
         params["type"] = self.type

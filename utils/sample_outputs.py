@@ -255,6 +255,22 @@ def metrics_row(info: Dict, pool_info: Dict, c_entry: Dict, tissue_names: Dict[i
         "min_cnr": round(min(qc), 3) if qc else "",
         "time_s": c_entry["time_s"],
     }
+    # local deformation of the anomalies (coarse-grid jacobian of the composed field, per transform)
+    fs = [p for p in info["anomaly_params"] if "min_jacobian" in p]
+    if fs:
+        row["min_jacobian"] = min(p["min_jacobian"] for p in fs)
+        row["frac_jacobian_le0"] = max(p.get("frac_jacobian_le0", 0.0) for p in fs)
+        row["max_displacement_mm"] = max(p.get("max_displacement_mm", 0.0) for p in fs)
+    # connected components of the tissue groups: input, healthy output (HR), healthy output (this pool)
+    topo = info.get("topology") or {}
+    out_hr = topo.get("output_healthy", topo.get("output", {}))
+    for g, st in (topo.get("input") or {}).items():
+        row[f"ncc_{g}_in"] = st["n"]
+    for g, st in out_hr.items():
+        row[f"ncc_{g}_out"] = st["n"]
+        row[f"islands_{g}_out_mm3"] = st["islands_mm3"]
+    for g, st in (pool_info.get("topology") or {}).items():
+        row[f"ncc_{g}_pool"] = st["n"]
     for name, vol in pool_info["volumes_tissue_mm3"].items():
         row[f"vol_{name}"] = vol
     drawn = ci.get("means_all") or {}
