@@ -186,8 +186,8 @@ def load_config(
         "add_subregions_lab": parse_config_list(model_config.get("add_subregions_lab", "")),
         "stratified_column": model_config.get("stratified_column", "Stratified_Tissue_Region"),
         "label_table_format": model_config.get("label_table_format", None),
-        # tissue groups whose connected components are counted (Info json / metrics.csv); "" = none
-        "topology_groups": [g for g in parse_config_list(model_config.get("topology_groups", "GM")) if g],
+        # tissue groups whose connected components are counted (Info json / metrics.csv), e.g. GM; default none
+        "topology_groups": [g for g in parse_config_list(model_config.get("topology_groups", "")) if g],
     }
 
     return Config(transforms=transforms, dataset=res_model_config)

@@ -580,7 +580,7 @@ def generate_one_subject(
     nb_out_contrast: int = 1,
     get_label_only: bool = False,
     label_name_few_to_label_name_all: Dict[str, str] = None,
-    topology_groups: Sequence[str] = ("GM",),
+    topology_groups: Sequence[str] = (),
 ) -> tio.Subject:
     """
     Generate one synthetic subject (image and labels), apply all transforms, and save outputs to disk.
@@ -638,7 +638,8 @@ def generate_one_subject(
 
     topology_groups : sequence of str, optional
         Tissue groups (label table) whose 26-connected components are counted before (input labels) and
-        after (healthy output, HR and each pool): Info json ``topology`` and metrics.csv ``ncc_*``, by default GM.
+        after (healthy output, HR and each pool): Info json ``topology`` and metrics.csv ``ncc_*``, by default none
+        (option ``topology_groups = GM`` of the dataset config: ~5 s per group at 0.25 mm).
 
     Returns
     -------
@@ -833,7 +834,7 @@ def main(args: argparse.Namespace):
                 nb_out_contrast=args.nb_contrast,
                 get_label_only=args.get_label_only,
                 label_name_few_to_label_name_all=label_name_few_to_label_name_all,
-                topology_groups=config.dataset.get("topology_groups", ["GM"]),
+                topology_groups=config.dataset.get("topology_groups", []),
             )
 
 if __name__ == "__main__":
