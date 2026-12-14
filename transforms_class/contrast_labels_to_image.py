@@ -72,7 +72,8 @@ class ContrastLabelsToImage(_Base):
                  qc_min_cnr: Optional[float] = None, qc_max_retry: int = 0, verbose_dev: bool = True,
                  **kwargs):
         if not TIO2:
-            raise RuntimeError(f"{type(self).__name__} needs TorchIO 2")
+            raise RuntimeError(f"{type(self).__name__} needs TorchIO 2 (with TorchIO 1, the JSON parser builds a plain "
+                               "RandomLabelsToImage instead)")
         lo, hi = _bounds(default_mean)
         slo, shi = _bounds(default_std)
         super().__init__(label_key, image_key=image_key, default_mean=(lo, hi), default_std=(slo, shi),

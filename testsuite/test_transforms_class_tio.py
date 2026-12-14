@@ -150,9 +150,9 @@ def test_translated_transforms_build():
         getattr(tio, n)(**a)
 
 
-@needs_tio2
 def test_generate_end_to_end(tmp_path):
-    """generate.py on the phantom: one metastasis, pools 1 and 2 mm, one contrast."""
+    """generate.py on the phantom: one metastasis, pools 1 and 2 mm, one contrast (TorchIO 1: the constrained
+    contrast becomes a plain RandomLabelsToImage)."""
     data = tmp_path / "data"
     data.mkdir()
     phantom_subject()["label"].save(str(data / "phantom_1mm.nii.gz"))
@@ -180,6 +180,9 @@ def test_generate_end_to_end(tmp_path):
     d = json.load(open(info))
     assert [p["transform"] for p in d["anomaly_params"]] == ["PushingAnomaly"]
     assert [p["pool"] for p in d["pools"]] == [1, 2]
+    if not TIO2:
+        assert "RandomLabelsToImage" in r.stderr + r.stdout
+        return
     l2i = [p["contrasts"][0]["label_to_image"][0] for p in d["pools"]]
     assert l2i[0]["name"] == "AnomalyContrastLabelsToImage"
     # contrast_info written once per contrast, not again in the history entry

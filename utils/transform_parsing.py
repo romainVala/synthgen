@@ -23,6 +23,11 @@ configure_logging(dev_mode=True, module_name=__name__)
 # labels_csv of the dataset being loaded (default of the anomaly transforms), set by utils.config.load_config
 _DEFAULT_LABELS_CSV: Optional[str] = None
 
+# TorchIO 1 is kept only to compare deformations: the constrained contrasts (TorchIO 2 only) become a plain
+# random contrast there (one mean / std per label in default_mean / default_std, no pairs, no QC).
+V1_SIMPLE_CONTRAST = ("AnomalyContrastLabelsToImage", "GraphContrastLabelsToImage")
+_V1_CONTRAST_KEYS = ("label_key", "image_key", "default_mean", "default_std", "ignore_background", "p")
+
 
 def get_default_labels_csv() -> Optional[str]:
     return _DEFAULT_LABELS_CSV
@@ -78,6 +83,9 @@ def parse_transform(defn: Union[Dict, List]) -> tio.Transform:
     attrs = defn.get("attributes", {}).copy()
     if TIO2:  # TorchIO 1 names / argument meanings of the JSON files -> TorchIO 2
         name, attrs = translate(name, attrs)
+    elif name in V1_SIMPLE_CONTRAST:
+        logger.warning("TorchIO 1: %s -> RandomLabelsToImage (plain random contrast, no constraint)", name)
+        name, attrs = "RandomLabelsToImage", {k: v for k, v in attrs.items() if k in _V1_CONTRAST_KEYS}
 
     # Resolve class: torchio, then the new anomaly transforms (torchio_transform), then transforms_class
     if hasattr(tio.transforms, name):
