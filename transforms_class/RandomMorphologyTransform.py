@@ -68,7 +68,8 @@ class RandomMorphologyTransform(LabelTransform):
     def _apply_groups(self, data: torch.Tensor, nb_iter: int) -> torch.Tensor:
         """Group mode on the GPU (see transforms_class.morphology_groups)."""
         from transforms_class.morphology_groups import carve_groups, dilate_groups, erode_groups
-        dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        from torchio_transform.common.fields import default_device
+        dev = default_device()
         lab = data[0].to(dev, torch.int16)
         if self.label_to_dilate is not None:
             if self.label_within_delete is not None:

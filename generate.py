@@ -127,6 +127,11 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
     )
+    parser.add_argument(
+        "--device",
+        help="device of the whole run (cpu, cuda, cuda:1); default $SYNTHGEN_DEVICE, else cuda when available",
+        default=None,
+    )
     return parser.parse_args()
 
 
@@ -742,6 +747,9 @@ def main(args: argparse.Namespace):
         Command-line arguments.
 
     """
+    from torchio_transform.common.fields import default_device, set_device
+    set_device(getattr(args, "device", None))
+    logger.info("device %s", default_device())
     if getattr(args, "seed", None) is not None:
         import random
         random.seed(args.seed)

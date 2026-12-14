@@ -230,7 +230,7 @@ class PushingAnomaly(AnomalyTransform):
             AnomalyTransform.__init__(self, **{k: v for k, v in kwargs.items()
                                                 if k in ("labels_csv", "groups", "groups_file", "label_key",
                                                          "field_spacing_mm", "flush_interpolation", "seed",
-                                                         "fixed", "dura_contact_mm", "device", "p", "copy",
+                                                         "fixed", "dura_contact_mm", "p", "copy",
                                                          "include", "exclude")})
             return
         if type not in TYPE_PRESETS:

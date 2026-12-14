@@ -23,10 +23,23 @@ import torch.nn.functional as F
 Number = Union[int, float]
 
 
+_DEVICE: Optional[torch.device] = None
+
+
+def set_device(device: Optional[Union[str, torch.device]]) -> None:
+    """Set the synthgen device, the single setting every transform and helper follows
+    (``generate.py --device``); ``None`` goes back to the default (see :func:`default_device`)."""
+    global _DEVICE
+    _DEVICE = None if device in (None, "") else torch.device(device)
+
+
 def default_device(device: Optional[Union[str, torch.device]] = None) -> torch.device:
-    """``device`` if given, else ``$SYNTHGEN_DEVICE``, else cuda when available."""
+    """The synthgen device: the one set by :func:`set_device`, else ``$SYNTHGEN_DEVICE``, else cuda when
+    available. ``device`` (low-level helpers and their tests only) overrides it."""
     if device is not None:
         return torch.device(device)
+    if _DEVICE is not None:
+        return _DEVICE
     env = os.environ.get("SYNTHGEN_DEVICE")
     if env:
         return torch.device(env)
@@ -223,7 +236,7 @@ def distance_to_capped(mask: torch.Tensor, spacing: Sequence[Number] = (1.0, 1.0
     a few %), one step per voxel. Isotropic voxels assumed (uses the mean spacing).
     """
     m = as5d(mask).float()
-    dev = default_device(None) if m.device.type == "cpu" else m.device
+    dev = default_device()
     m = m.to(dev)
     sp = float(sum(float(s) for s in spacing) / 3)
     n = int(math.ceil(max_mm / sp))

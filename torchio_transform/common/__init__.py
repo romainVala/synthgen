@@ -1,5 +1,5 @@
 """Pure-torch building blocks shared by the synthgen transforms."""
-from .fields import default_device, gaussian_blur, gaussian_random_field, signed_distance, surface_normals
+from .fields import default_device, set_device, gaussian_blur, gaussian_random_field, signed_distance, surface_normals
 from .warp import (
     WarpGrid, compose, exp_velocity, jacobian_determinant, field_stats, bspline_evaluate,
     control_point_velocity, anchored_velocity, surface_velocity, mass_effect_velocity,

@@ -57,7 +57,7 @@ def bernoulli(p: float, gen: torch.Generator) -> bool:
 
 
 BASE_KWARGS = ("labels_csv", "groups", "groups_file", "label_key", "field_spacing_mm", "flush_interpolation",
-               "seed", "fixed", "dura_contact_mm", "device", "p", "copy", "include", "exclude")
+               "seed", "fixed", "dura_contact_mm", "p", "copy", "include", "exclude")
 
 
 def preset_init(obj, cls, type, kwargs) -> bool:
@@ -155,9 +155,11 @@ class AnomalyTransform(tio.Transform):
         fixed: Sequence = ("background", "Head", "Skull"),
         dura_contact_mm: float = 5.0,
         work_spacing_mm: float = 1.0,
-        device: Optional[str] = None,
         **kwargs,
     ):
+        if "device" in kwargs:
+            raise TypeError(f"{type(self).__name__}: no 'device' argument, the device is one setting for the whole "
+                            "run: generate.py --device, else $SYNTHGEN_DEVICE (torchio_transform.common.set_device)")
         super().__init__(**kwargs)
         self.table = LabelTable(labels_csv, groups=groups, groups_file=groups_file)
         self.labels_csv = labels_csv
@@ -168,7 +170,11 @@ class AnomalyTransform(tio.Transform):
         self.fixed = list(fixed)
         self.dura_contact_mm = dura_contact_mm
         self.work_spacing_mm = work_spacing_mm
-        self.device = default_device(device)
+
+    @property
+    def device(self) -> torch.device:
+        """The run device (:func:`default_device`), read at each application."""
+        return default_device()
 
     # ------------------------------------------------------------------ helpers
     def draw_seed(self) -> int:

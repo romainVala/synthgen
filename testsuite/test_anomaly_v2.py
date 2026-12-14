@@ -1,7 +1,7 @@
 """Anomaly / deformation transforms on TorchIO v2 (synthetic phantom).
 
-Runs on $SYNTHGEN_DEVICE, else on the GPU when there is one (the helpers of
-torchio_transform/common follow the same default).
+Runs on $SYNTHGEN_DEVICE, else on the GPU when there is one (the transforms and helpers of
+torchio_transform/common follow this one setting, see fields.set_device).
 """
 import os
 
@@ -18,7 +18,7 @@ from torchio_transform.synthmri import (  # noqa: E402
 )
 
 DEVICE = os.environ.get("SYNTHGEN_DEVICE", "cuda" if torch.cuda.is_available() else "cpu")
-CPU = {"labels_csv": LABELS_CSV, "device": DEVICE}
+CPU = {"labels_csv": LABELS_CSV}
 
 
 @pytest.fixture(scope="module")
@@ -131,3 +131,26 @@ def test_gm_eaten_islands_removed_and_field_stats():
     assert p["mass_effect_A_mm"] > 0
     assert 0 < p["min_jacobian"] < 1 < p["max_jacobian"]
     assert p["frac_jacobian_le0"] == 0.0 and p["max_displacement_mm"] > 0
+
+
+def test_one_device_setting(subject):
+    """The device is one run setting (set_device / --device / $SYNTHGEN_DEVICE), not a transform argument:
+    on CPU, nothing is allocated on the GPU (the helpers used to fall back to cuda)."""
+    from torchio_transform.common.fields import default_device, set_device
+    with pytest.raises(TypeError, match="device"):
+        PushingAnomaly(type="metastasis", device="cpu", **CPU)
+    t = PushingAnomaly(type="metastasis", **CPU)
+    try:
+        set_device("cpu")
+        assert t.device == torch.device("cpu") == default_device()
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.reset_peak_memory_stats()
+            before = torch.cuda.memory_allocated()
+        torch.manual_seed(1)
+        out = t(subject)
+        assert out["label"].data.device.type == "cpu"
+        if torch.cuda.is_available():
+            assert torch.cuda.max_memory_allocated() == before
+    finally:
+        set_device(None)
