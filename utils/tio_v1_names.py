@@ -5,7 +5,9 @@ TorchIO 2 dropped the ``Random`` prefix and changed the meaning of a single numb
 20 degrees rotation. :func:`translate` rewrites a 1.x definition into the 2.x transform with the
 same distribution, so the existing JSON files keep their meaning.
 
-Exact translations: RandomAffine, RandomElasticDeformation, RandomNoise, RandomAnisotropy,
+Exact translations (same distributions; checked for Affine and Noise by prototypes/affine_noise_metrics.py, KS p >= 0.4,
+experiences/2026-12-14_affine_noise_v1_v2; the rotation is composed as inv(R_xyz S) in 2.x, slightly differently
+in 1.x, so fixed angles do not give the same image): RandomAffine, RandomElasticDeformation, RandomNoise, RandomAnisotropy,
 RescaleIntensity. RandomBiasField -> BiasField is matched on global metrics of the field (see ``_bias``).
 """
 import logging
