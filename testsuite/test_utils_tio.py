@@ -9,7 +9,7 @@ import torchio as tio
 
 from testsuite.phantom import WM, phantom_subject
 from utils.resample import pool_remap, reduce_resolution, rescale_affine_corrected
-from utils.sample_outputs import (pool_mode, save_image_int16, save_partial_volumes, transform_params,
+from utils.sample_outputs import (pad_for_pooling, pool_mode, save_image_int16, save_partial_volumes, transform_params,
                                   write_info)
 from utils.subject_loading import load_subject
 from utils.tio_compat import TIO2, affine_array, applied_transforms, label_map, scalar_image
@@ -85,6 +85,50 @@ def test_pool_remap_and_pool_mode_agree(subject):
     np.testing.assert_allclose(affine_array(binary), affine_array(mode))
     assert torch.equal(binary.data[0].long(), multi.data.argmax(0))
     assert (binary.data.long() == mode.data.long()).float().mean() > 0.95
+
+
+def _oblique_label(shape):
+    rot = nib.eulerangles.euler2mat(0.3, -0.2, 0.1)
+    aff = np.eye(4)
+    aff[:3, :3] = rot * 0.25
+    aff[:3, 3] = [-30.1, 20.3, 5.7]
+    return label_map(torch.randint(0, 5, (1,) + shape, dtype=torch.int16), aff), aff
+
+
+@pytest.mark.parametrize("p", [2, 4])
+def test_pooled_grid_anchored_on_voxel0(p):
+    """Whatever the shape, the pooled voxel k covers input voxels [p*k, p*k+p-1] (up to whole blocks of padding),
+    i.e. the grid of mrgrid -voxel / tio.Resample / sitk.BinShrink when the size is a multiple of p."""
+    shape = (4 * p + 0, 4 * p + 1, 5 * p + p // 2)
+    lab, aff = _oblique_label(shape)
+    out = pool_mode(lab, p, 2 * p, rescale_affine_corrected, pad_block=p)
+    first = (np.linalg.inv(aff) @ affine_array(out) @ [0, 0, 0, 1])[:3]  # in input voxels
+    blocks = (first - (p - 1) / 2) / p
+    np.testing.assert_allclose(blocks, np.round(blocks), atol=1e-6)
+    assert all(s % 2 == 0 for s in out.data.shape[1:])
+    # the input sits unchanged in the padded volume, after whole blocks of background
+    before = (-np.round(blocks) * p).astype(int)
+    padded = pad_for_pooling(lab, 2 * p, p).data
+    assert torch.equal(padded[:, before[0]:before[0] + shape[0], before[1]:before[1] + shape[1],
+                              before[2]:before[2] + shape[2]], lab.data)
+
+
+def test_pools_nested():
+    """Pools 2 and 4 with the same padding (generate: pad_block = lcm of the pool sizes): same field of view,
+    each 4-voxel equals 2x2x2 2-voxels, and its counts are the sum of theirs."""
+    lab, aff = _oblique_label((37, 42, 44))
+    subject = tio.Subject(label=lab)
+    tmap = {v: v for v in range(5)}
+    d2 = reduce_resolution(tmap, subject, 2, ensure_multiple=8, pad_block=4)
+    d4 = reduce_resolution(tmap, subject, 4, ensure_multiple=8, pad_block=4)
+    s2, s4 = np.array(d2["label"].data.shape[1:]), np.array(d4["label"].data.shape[1:])
+    np.testing.assert_array_equal(s2, 2 * s4)
+    a2, a4 = affine_array(d2["label"]), affine_array(d4["label"])
+    np.testing.assert_allclose(a4 @ [0, 0, 0, 1], (a2 @ [0.5, 0.5, 0.5, 1]), atol=1e-9)
+    np.testing.assert_allclose(a4[:3, :3], 2 * a2[:3, :3], atol=1e-12)
+    c2 = d2["label"].data.long()
+    summed = c2.reshape(c2.shape[0], s4[0], 2, s4[1], 2, s4[2], 2).sum((2, 4, 6))
+    assert torch.equal(summed, d4["label"].data.long())
 
 
 @pytest.mark.skipif(TIO2, reason="reference: the TorchIO 1 OneHotTransform inversion")

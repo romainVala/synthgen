@@ -7,7 +7,7 @@ import numpy as np
 import torch
 import torchio as tio
 
-from utils.sample_outputs import pool_counts
+from utils.sample_outputs import pad_for_pooling, pool_counts
 from utils.tio_compat import affine_array, label_map, scalar_image
 
 logger = logging.getLogger(__name__)
@@ -49,6 +49,7 @@ def pool_remap(
     transform_map: Optional[tio.Transform] = None,
     keep_missing_label: bool = True,
     is_label: bool = True,
+    pad_block: Optional[int] = None,
 ) -> Union[Tuple[tio.LabelMap, tio.LabelMap], tio.ScalarImage]:
     """
     Downsample (pool) a label map or scalar image, with optional one-hot remapping for labels.
@@ -66,6 +67,8 @@ def pool_remap(
 
     ensure_multiple : int, optional
         If set, pad the image to ensure its shape is a multiple of this value, by default=None.
+        The padding before each axis is a multiple of ``pad_block`` (default ``pooling_size``): the pooled grid
+        stays anchored on voxel 0 of the input (see ``pad_for_pooling``).
 
     transform_map : tio.Transform, optional
         An optional transform to apply before pooling, by default=None.
@@ -86,10 +89,9 @@ def pool_remap(
 
     """
     pool = torch.nn.AvgPool3d(kernel_size=pooling_size, ceil_mode=True)
-    tpad = tio.EnsureShapeMultiple(ensure_multiple or pooling_size)
-
-    # Apply optional pre-transform
-    image = tpad(transform_map(image)) if transform_map else tpad(image)
+    # Apply optional pre-transform, then pad (grid anchored on voxel 0)
+    image = transform_map(image) if transform_map else image
+    image = pad_for_pooling(image, ensure_multiple or pooling_size, pad_block or pooling_size)
 
     # Get the new affine
     original_shape = np.array(image.shape[1:])
@@ -142,6 +144,8 @@ def reduce_resolution(
     subject_spatial: tio.Subject,
     nb_pool: int,
     noles_pooled: Optional[tio.LabelMap] = None,
+    ensure_multiple: Optional[int] = None,
+    pad_block: Optional[int] = None,
 ) -> Tuple[tio.Subject, tio.LabelMap]:
     """
     Downsample (pool) a subject's label map and remap labels if needed.
@@ -161,7 +165,9 @@ def reduce_resolution(
     """
     # Remap to the tissue values (lookup table: fast at 0.25 mm) and pool: uint8 voxel counts per
     # tissue (partial volumes = counts / p^3, no float one-hot at full resolution), majority label
-    img = tio.EnsureShapeMultiple(nb_pool * 2)(subject_spatial.label)
+    ensure_multiple = ensure_multiple or nb_pool * 2
+    pad_block = pad_block or nb_pool
+    img = pad_for_pooling(subject_spatial.label, ensure_multiple, pad_block)
     lab = img.data[0]
     if target_map is not None and list(target_map.keys()) != list(target_map.values()):
         lab = remap_values(lab, target_map)
@@ -191,7 +197,8 @@ def reduce_resolution(
                 target_image = subject_spatial["__label_without_lesion"]
             else:
                 target_image = tio.RemapLabels(target_map)(subject_spatial["__label_without_lesion"])
-        label_bin_noles, _ = pool_remap(target_image, pooling_size=nb_pool, ensure_multiple=nb_pool*2)
+        label_bin_noles, _ = pool_remap(target_image, pooling_size=nb_pool, ensure_multiple=ensure_multiple,
+                                        pad_block=pad_block)
         subject_down.add_image(label_bin_noles, "__label_without_lesionLowRes")
 
 

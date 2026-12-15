@@ -1,5 +1,6 @@
 import argparse
 import logging
+import math
 import os
 import os.path as op
 import tempfile
@@ -466,26 +467,34 @@ def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: st
 def save_pooled_labels(subject_spatial: tio.Subject, nb_pool: int, spacing_hr: Tuple[float, ...], output_name: str,
                        output_dir: str, label_name_to_value: Dict[str, int], synth_map: Dict[int, int],
                        tissue_names: Dict[int, str],
-                       topology_groups: Sequence[str] = ()) -> Tuple[tio.Subject, Dict, str]:
+                       topology_groups: Sequence[str] = (), pad_block: Optional[int] = None
+                       ) -> Tuple[tio.Subject, Dict, str]:
     """
     Pool the labels by nb_pool and save them: full labels (majority vote, with / without anomalies), tissue labels
     (3D majority + 4D partial volumes). Return the pooled subject (input of the label-to-image transform), the pool
     info and the resolution tag.
+
+    Padding: to a multiple of 2 * pad_block, the padding before each axis a multiple of pad_block (default nb_pool;
+    generate gives the lcm of all pool sizes): pooled grids anchored on voxel 0 of the high resolution labels (same
+    grid as mrgrid -voxel), nested across pool sizes and covering the same field of view.
     """
     t_pool = time.time()
+    pad_block = pad_block or nb_pool
+    pad_multiple = 2 * pad_block
     sfx = subject_spatial["suffix"]
     res_mm = tuple(round(sp * nb_pool, 4) for sp in spacing_hr)
     rs = res_tag(res_mm[0])  # e.g. 05mm, 1mm
     # full labels pooled (majority vote), with and without anomalies
-    full_p = pool_mode(subject_spatial.label, nb_pool, nb_pool * 2, rescale_affine_corrected)
+    full_p = pool_mode(subject_spatial.label, nb_pool, pad_multiple, rescale_affine_corrected, pad_block=pad_block)
     full_p.save(build_output_path(output_dir, output_name, f"Lab{rs}", sfx, "st"))
     noles_p = None
     if "__label_without_lesion" in subject_spatial:
-        noles_p = pool_mode(subject_spatial["__label_without_lesion"], nb_pool, nb_pool * 2,
-                            rescale_affine_corrected)
+        noles_p = pool_mode(subject_spatial["__label_without_lesion"], nb_pool, pad_multiple,
+                            rescale_affine_corrected, pad_block=pad_block)
         noles_p.save(build_output_path(output_dir, output_name, f"LabNoLes{rs}", sfx, "st"))
     # tissue labels (synth column, with anomalies): 3D majority + 4D partial volumes
-    subject_down = reduce_resolution(synth_map, subject_spatial, nb_pool, noles_pooled=noles_p)
+    subject_down = reduce_resolution(synth_map, subject_spatial, nb_pool, noles_pooled=noles_p,
+                                     ensure_multiple=pad_multiple, pad_block=pad_block)
     subject_down.label_bin.save(build_output_path(output_dir, output_name, f"Tis{rs}", sfx, "st"))
     save_partial_volumes(subject_down.label, nb_pool,
                          build_output_path(output_dir, output_name, f"Tis4D{rs}", sfx, "st"))
@@ -693,11 +702,12 @@ def generate_one_subject(
     lab2img_transform = transforms["label_to_image"].transforms[0]
     same_contrast = bool(getattr(lab2img_transform, "same_contrast_across_pools", False))
     first_pool_means: Dict[int, Dict] = {}  # contrast number -> tissue means / stds of the first pool
+    pad_block = math.lcm(*nb_pools)  # same padding for all pools: nested grids, same field of view
     for nb_pool in nb_pools:
         t_pool = time.time()
         subject_down, pool_info, rs = save_pooled_labels(subject_spatial, nb_pool, info["spacing_hr_mm"], output_name,
                                                          output_dir, label_name_to_value, synth_map, tissue_names,
-                                                         topology_groups)
+                                                         topology_groups, pad_block)
         for num_contrast in range(1, nb_out_contrast + 1):
             c_entry = generate_contrast(subject_down, transforms, num_contrast, nb_out_contrast, nb_pool, rs,
                                         output_name, output_dir, tissue_names,

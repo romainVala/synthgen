@@ -31,13 +31,33 @@ import torchio as tio
 from utils.tio_compat import affine_array, label_map
 
 
+def pad_for_pooling(image, multiple: int, block: Optional[int] = None):
+    """Pad with background (0) up to a multiple of `multiple` on each axis, with the padding before each axis a
+    multiple of `block` (default `multiple`; give the pooling size, or the lcm of all pooling sizes).
+
+    The pooled grid then stays anchored on voxel 0 of the input: blocks [0, p-1], [p, 2p-1]... as mrgrid,
+    tio.Resample and sitk.BinShrink when the size is a multiple of p, whatever the input shape. A symmetric padding
+    (tio.EnsureShapeMultiple) shifts the pooled grid by half a pooled voxel on the axes that get p extra voxels.
+    Pools of several sizes padded with the same `multiple` and `block` are nested and cover the same field of view.
+    """
+    block = int(block or multiple)
+    pads = []
+    for n in image.shape[1:]:
+        total = -int(n) % int(multiple)
+        before = block * (total // (2 * block))
+        pads += [before, total - before]
+    if not any(pads):
+        return image
+    return tio.Pad(padding=tuple(pads))(image)
+
+
 def pool_mode(label: tio.LabelMap, pooling_size: int, ensure_multiple: Optional[int] = None,
-              affine_fn=None, slab: int = 16) -> tio.LabelMap:
+              affine_fn=None, slab: int = 16, pad_block: Optional[int] = None) -> tio.LabelMap:
     """Majority-vote pooling of an integer label map (no one-hot: works with hundreds of labels).
 
     Same padding and affine as ``pool_remap`` (``affine_fn`` = rescale_affine_corrected)."""
     p = int(pooling_size)
-    img = tio.EnsureShapeMultiple(ensure_multiple or p)(label)
+    img = pad_for_pooling(label, ensure_multiple or p, pad_block or p)
     lab = img.data[0]
     dtype = torch.int16 if int(lab.max()) < 32767 else torch.int32
     lab = lab.to(dtype)
