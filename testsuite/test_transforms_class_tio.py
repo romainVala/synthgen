@@ -37,8 +37,7 @@ def test_contrast_partial_volumes():
     out = t(s)
     w = s["label"].data[1]
     torch.testing.assert_close(out["img"].data[0], torch.full_like(w, 0.2))  # both channels at 0.2
-    s["pv_scale"] = 4.0  # counts: fractions = data / pv_scale
-    s["label"].set_data(s["label"].data * 4)
+    s["label"].set_data((s["label"].data * 4).round().to(torch.uint8))  # counts: fractions = counts / their sum
     out = t(s)
     torch.testing.assert_close(out["img"].data[0], torch.full_like(w, 0.2))
 
