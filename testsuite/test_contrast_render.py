@@ -158,3 +158,33 @@ def test_subvoxels_auto_without_pv_scale_is_off():
     means, stds = _tissues(range(counts.shape[0]))
     torch.testing.assert_close(_render(counts, means, stds, subvoxels="auto"), _render(counts, means, stds),
                                rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("noise_resolution, expected", [("lr", None), ("hr", P ** 3)])
+def test_noise_resolution_recorded_and_replayed(noise_resolution, expected):
+    """noise_resolution "hr" -> subvoxels = pv_scale = p^3 in the history; the params alone replay the image."""
+    counts = _counts()
+    s = tio.Subject(label=label_map(counts))
+    s["pv_scale"] = P ** 3
+    t = ContrastLabelsToImage(label_key="label", image_key="img", default_std=(0.02, 0.1),
+                              noise_resolution=noise_resolution)
+    out = t(s)
+    rec = out.applied_transforms[-1]
+    assert rec.params["subvoxels"] == expected
+    means, stds = rec.params["means"], rec.params["stds"]
+    # replay by a transform set the other way: the recorded subvoxels decide
+    other = ContrastLabelsToImage(label_key="label", image_key="img",
+                                  noise_resolution="lr" if noise_resolution == "hr" else "hr")
+    assert torch.equal(other.apply_with_params(s, rec.params)["img"].data, out["img"].data)
+    # noise law: sigma sqrt(w / n) ("hr") or sigma w ("lr")
+    mean, var = _pv_moments(counts, means, stds, n=expected)
+    m = var > 0
+    _assert_standard_normal((out["img"].data[0] - mean)[m] / var[m].sqrt())
+
+
+def test_noise_resolution_hr_without_pooling_is_lr():
+    lab = _discrete()
+    t = ContrastLabelsToImage(label_key="label", image_key="img", noise_resolution="hr")
+    assert t(tio.Subject(label=label_map(lab))).applied_transforms[-1].params["subvoxels"] is None
+    with pytest.raises(ValueError):
+        ContrastLabelsToImage(label_key="label", noise_resolution="0.25mm")

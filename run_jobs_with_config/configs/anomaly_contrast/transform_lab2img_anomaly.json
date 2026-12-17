@@ -9,6 +9,9 @@
                 "image_key": "synth_mri",
                 "default_mean": [0, 1],
                 "default_std" : [0.001, 0.01],
+                // resolution of default_std: "lr" = output voxels (default), "hr" = voxels of the label
+                // map before pooling (noise sigma sqrt(w / p^3), as an image generated at 0.25 mm then averaged)
+                "noise_resolution": "lr",
                 // minimal gap between an anomaly class and its host tissue / the other classes
                 // of its lesion, relative to the range of default_mean (drawn per subject,
                 // capped so that a solution always exists)

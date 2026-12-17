@@ -52,7 +52,8 @@ def test_contrast_discrete_params_and_replay():
     out = t(s)
     rec = out.applied_transforms[-1]
     assert rec.name == "ContrastLabelsToImage"
-    assert set(rec.params) == {"means", "stds", "seed", "contrast_info"}
+    assert set(rec.params) == {"means", "stds", "seed", "subvoxels", "contrast_info"}
+    assert rec.params["subvoxels"] is None  # noise_resolution "lr"
     assert set(rec.params["means"]) == {2}  # background ignored
     img = out["img"].data[0]
     assert torch.all(img[:3] == 0)
@@ -149,9 +150,10 @@ def test_translated_transforms_build():
         getattr(tio, n)(**a)
 
 
-def test_generate_end_to_end(tmp_path):
-    """generate.py on the phantom: one metastasis, pools 1 and 2 mm, one contrast (TorchIO 1: the constrained
-    contrast becomes a plain RandomLabelsToImage)."""
+def _run_generate_phantom(tmp_path, lab2img_edit=None):
+    """generate.py on the phantom (one metastasis, pools 1 and 2 mm, one contrast) -> (process, run folder).
+
+    lab2img_edit: optional function of the label_to_image JSON text (edited copy used by the run)."""
     data = tmp_path / "data"
     data.mkdir()
     phantom_subject()["label"].save(str(data / "phantom_1mm.nii.gz"))
@@ -162,6 +164,11 @@ def test_generate_end_to_end(tmp_path):
             line = f"subject_dir = {data}"
         elif line.startswith("nb_pool"):
             line = "nb_pool = [1, 2]"
+        elif line.startswith("label_to_image") and lab2img_edit is not None:
+            src = REPO / line.split("=", 1)[1].strip()
+            edited = tmp_path / src.name
+            edited.write_text(lab2img_edit(src.read_text()))
+            line = f"label_to_image = {edited}"
         lines.append(line)
     cfg = tmp_path / "cfg.ini"
     cfg.write_text("\n".join(lines))
@@ -171,6 +178,13 @@ def test_generate_end_to_end(tmp_path):
                         "--seed", "1", "-o", str(out)], cwd=REPO, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-3000:]
     (run,) = glob.glob(str(out / "generate_*"))
+    return r, run
+
+
+def test_generate_end_to_end(tmp_path):
+    """generate.py on the phantom: one metastasis, pools 1 and 2 mm, one contrast (TorchIO 1: the constrained
+    contrast becomes a plain RandomLabelsToImage)."""
+    r, run = _run_generate_phantom(tmp_path)
     names = sorted(os.listdir(run))
     for prefix in ("HRLab_", "HRLabNoLes_", "Lab1mm_", "Lab2mm_", "Tis4D1mm_", "Tis4D2mm_", "Sim1mm_", "Sim2mm_",
                    "Info_", "metrics.csv"):
@@ -188,3 +202,15 @@ def test_generate_end_to_end(tmp_path):
     assert "contrast_info" not in l2i[0] and "edges" in d["pools"][0]["contrasts"][0]["contrast_info"]
     # tissue intensities drawn at the first pool, imposed exactly on the second (same_contrast_across_pools)
     assert all(l2i[1]["means"][k] == l2i[0]["means"][k] for k in l2i[1]["means"])
+    assert [e["subvoxels"] for e in l2i] == [None, None]  # default noise_resolution "lr"
+
+
+@needs_tio2
+def test_generate_noise_resolution_hr(tmp_path):
+    """noise_resolution "hr": stds at the resolution before pooling, subvoxels = p^3 recorded per pool in Info json."""
+    _, run = _run_generate_phantom(tmp_path, lambda text: text.replace('"noise_resolution": "lr"',
+                                                                       '"noise_resolution": "hr"'))
+    (info,) = glob.glob(os.path.join(run, "Info_*.json"))
+    d = json.load(open(info))
+    l2i = [p["contrasts"][0]["label_to_image"][0] for p in d["pools"]]
+    assert [e["subvoxels"] for e in l2i] == [1, 8]
