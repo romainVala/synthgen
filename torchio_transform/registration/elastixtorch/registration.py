@@ -222,7 +222,19 @@ class Registration:
     def register(self, fixed: torch.Tensor, moving: torch.Tensor, fixed_spacing=1.0, moving_spacing=None,
                  fixed_origin=0.0, moving_origin=None) -> RegistrationResult:
         """Register ``moving`` onto ``fixed``. Spacings and origins are in mm (a number or 3 values, in the
-        order of the tensor axes); the moving ones default to the fixed ones."""
+        order of the tensor axes); the moving ones default to the fixed ones.
+
+        Runs in torch deterministic mode (restored afterwards): on CUDA the ``index_add`` of the joint histogram
+        otherwise uses atomics, and two runs on the same pair differ (synthgen: up to 0.17 on a resampled 1 mm
+        image), which breaks the exact replay of the transforms. No measurable cost."""
+        previous = torch.are_deterministic_algorithms_enabled(), torch.is_deterministic_algorithms_warn_only_enabled()
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        try:
+            return self._register(fixed, moving, fixed_spacing, moving_spacing, fixed_origin, moving_origin)
+        finally:
+            torch.use_deterministic_algorithms(previous[0], warn_only=previous[1])
+
+    def _register(self, fixed, moving, fixed_spacing, moving_spacing, fixed_origin, moving_origin):
         if fixed.ndim != 3 or moving.ndim != 3:
             raise ValueError("fixed and moving must be 3D tensors")
         device = torch.device(self.device) if self.device is not None else fixed.device

@@ -176,3 +176,17 @@ def test_gpu_matches_the_truth(fixed):
     assert t.results["img"].matrix.device.type == "cuda"
     assert out["img"].data.device.type == "cpu"
     assert _rms_error(t.results["img"].matrix.cpu(), truth) < 0.7
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
+def test_gpu_is_deterministic(fixed):
+    """Same pair twice on CUDA: the same matrix bit for bit (no parameter in the history, so this is needed for
+    the replay); the global deterministic setting is restored."""
+    truth = _rigid((3.0, 2.0, -4.0), (2.0, 2.5, -1.0))
+    subject = tio.Subject(ref=_img(fixed[None]), img=_img(_warp(fixed, truth)[None]))
+    set_device("cuda")
+    t = ElastixCoregister(target="ref", num_resolutions=2, max_iterations=100)
+    a = t(subject)["img"].data
+    b = t(subject)["img"].data
+    assert torch.equal(a, b)
+    assert not torch.are_deterministic_algorithms_enabled()

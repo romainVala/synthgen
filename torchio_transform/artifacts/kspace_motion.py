@@ -541,13 +541,7 @@ class KSpaceMotion(tio.IntensityTransform):
         reg = self._registration()
         reg.device = corrupted.device
         sp = tuple(float(s) for s in spacing)
-        # deterministic index_add of the joint histogram on CUDA (atomics otherwise): exact replay
-        previous = torch.are_deterministic_algorithms_enabled(), torch.is_deterministic_algorithms_warn_only_enabled()
-        torch.use_deterministic_algorithms(True, warn_only=True)
-        try:
-            result = reg.register(still.float(), corrupted.float(), fixed_spacing=sp)
-        finally:
-            torch.use_deterministic_algorithms(previous[0], warn_only=previous[1])
+        result = reg.register(still.float(), corrupted.float(), fixed_spacing=sp)  # deterministic (exact replay)
         out = result.resample(corrupted.float()).clamp_min(0)
         params = result.parameters.detach().cpu()
         info = {"coreg_rotation_deg": [round(math.degrees(float(v)), 3) for v in params[:3]],
