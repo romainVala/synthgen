@@ -89,6 +89,16 @@ def test_constant_translation_shifts_the_object(order, axis, volume):
     torch.testing.assert_close(out, torch.roll(volume.double(), 2, axis), atol=ATOL, rtol=0)
 
 
+@pytest.mark.parametrize("unit, shift", [("mm", 4), ("vox", 2)])
+def test_translations_in_mm_or_voxels(unit, shift, volume):
+    """0.5 mm voxels: a 2 mm translation moves 4 voxels; translation_unit="vox" keeps the 1.x meaning."""
+    s = tio.Subject(img=scalar_image(volume[None].clone(), np.diag([0.5, 0.5, 0.5, 1.0])))
+    t = KSpaceMotion(euler_motion_params=_constant(1, 2.0, 7), kspace_order=(0, 2, 1), translation_unit=unit)
+    out = t(s)["img"].data[0].double()
+    torch.testing.assert_close(out, torch.roll(volume.double(), shift, 1), atol=ATOL, rtol=0)
+    assert f"max_pose_distance_{unit}" in t.last_params
+
+
 @pytest.mark.parametrize("strategy", ["center_zero", "1D_wFT", "1D_wFT2"])
 def test_shift_strategies_remove_a_constant_pose(strategy, volume):
     """A constant pose is the reference of every strategy: no motion left."""
@@ -179,7 +189,7 @@ def test_random_trajectory_seeded_and_recorded(volume):
     assert p["name"] == "KSpaceMotion" and sorted(p["kspace_order"]) == [0, 1, 2] and p["seed"] == 3
     assert t.last_euler_motion_params.shape == (6, 50)
     # global rescaling: largest pose distance = drawn amplitude
-    assert p["max_pose_distance_vox"] == pytest.approx(p["max_global_disp"], abs=1e-3)
+    assert p["max_pose_distance_mm"] == pytest.approx(p["max_global_disp"], abs=1e-3)
     assert p["max_pose_distance_deg"] == pytest.approx(p["max_global_rot"], abs=1e-3)
     assert (a["img"].data[0] - volume).abs().max() > 0.01
 

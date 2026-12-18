@@ -3,7 +3,7 @@
 Port of ``RandomMotionGPU`` / ``MotionGPU`` of ``kspace_motion`` (Cartesian sampling), itself a port of the
 TorchIO 1 ``RandomMotionFromTimeCourse`` (finufft on numpy + SimpleITK Elastix):
 
-1. a random time course of the rigid pose of the head (3 translations in voxels, 3 rotations
+1. a random time course of the rigid pose of the head (3 translations in mm, 3 rotations
    in degrees) is drawn: Perlin noise + swallowing-like movements + sudden steps, then
    rescaled so that the largest pose difference matches a global amplitude (Gallichan et al.,
    retroMoCo);
@@ -194,10 +194,11 @@ class KSpaceMotion(tio.IntensityTransform):
 
     The same motion is applied to every scalar image of the subject (label maps untouched).
 
-    Time course (6 x ``n_t``: 3 translations in voxels, 3 rotations in degrees), redrawn at
-    every call unless ``euler_motion_params`` is given. Translations are in **voxels** (as in
-    ``RandomMotionFromTimeCourse``): the same parameters move twice less, in mm, a 0.5 mm image than
-    a 1 mm one.
+    Time course (6 x ``n_t``: 3 translations in mm, 3 rotations in degrees), redrawn at
+    every call unless ``euler_motion_params`` is given. Translations are in **mm** by default
+    (``translation_unit="mm"``): the same motion at every resolution; they are converted to voxels with the
+    spacing of each image. ``translation_unit="vox"``: voxels, as in ``RandomMotionFromTimeCourse`` (identical
+    at 1 mm). The rotations act on the voxel grid: exact for isotropic images only (warning otherwise).
 
     Parameters (``RandomMotionFromTimeCourse`` name in brackets, see ``utils.tio_v1_names``)
     ----------
@@ -234,6 +235,8 @@ class KSpaceMotion(tio.IntensityTransform):
         resolutions, 250 iterations, seed 0: the Elastix ``rigid`` default map).
     oversampling_pct : zero-padding of every axis by this fraction of its size before the motion (the
         ghosts of the image then fall in the padding), removed afterwards.
+    translation_unit : ``"mm"`` (default) or ``"vox"``: unit of the translations (time course, amplitudes,
+        ``euler_motion_params``).
     rot_order : Euler convention, ``yxz`` (SimpleITK) or ``xyz``.
     nufft_eps : tolerance of the NUFFT (relaxed automatically if finufft refuses it in single precision).
     seed : optional fixed seed of the draws (same time course at every call).
@@ -261,6 +264,7 @@ class KSpaceMotion(tio.IntensityTransform):
         coregistration_to_orig: bool = False,
         coregistration_options: Optional[Dict] = None,
         oversampling_pct: float = 0.0,
+        translation_unit: str = "mm",
         rot_order: str = "yxz",
         nufft_eps: float = 1e-6,
         seed: Optional[int] = None,
@@ -292,6 +296,9 @@ class KSpaceMotion(tio.IntensityTransform):
         self.coregistration_to_orig = bool(coregistration_to_orig)
         self.coregistration_options = dict(coregistration_options or {})
         self.oversampling_pct = float(oversampling_pct)
+        if translation_unit not in ("mm", "vox"):
+            raise ValueError(f"KSpaceMotion: translation_unit must be 'mm' or 'vox', got {translation_unit!r}")
+        self.translation_unit = translation_unit
         self.rot_order = rot_order
         self.nufft_eps = nufft_eps
         self.seed = seed
@@ -321,7 +328,7 @@ class KSpaceMotion(tio.IntensityTransform):
             "n_t", "max_disp", "max_rot", "noise_base", "swallow_frequency", "swallow_magnitude",
             "sudden_frequency", "sudden_magnitude", "max_global_disp", "max_global_rot",
             "preserve_center_frequency_pct", "phase_encoding_choice", "kspace_order", "displacement_shift_strategy",
-            "coregistration_to_orig", "oversampling_pct", "rot_order", "seed",
+            "coregistration_to_orig", "oversampling_pct", "translation_unit", "rot_order", "seed",
         ]
         self.last_params: Dict = {}
         self.last_euler_motion_params: Optional[torch.Tensor] = None
@@ -404,7 +411,7 @@ class KSpaceMotion(tio.IntensityTransform):
         return total / mx if mx > 0 else total
 
     def simulate_trajectory(self, gen: torch.Generator) -> Tuple[np.ndarray, Dict]:
-        """Random time course (6, n_t): translations (voxels) then rotations (degrees)."""
+        """Random time course (6, n_t): translations (``translation_unit``) then rotations (degrees)."""
         p = self.random_params(gen)
         n_t = self.n_t
         if p["noise_base"] > 0:
@@ -563,6 +570,11 @@ class KSpaceMotion(tio.IntensityTransform):
         if ref is not None:
             poses = poses - ref[:, None]
             info["shift_reference"] = [round(float(v), 4) for v in ref]
+        if self.translation_unit == "mm":  # mm -> voxels of this image, per axis
+            if max(spacing) - min(spacing) > 1e-3 * max(spacing):
+                _warn_once("aniso", f"KSpaceMotion: anisotropic spacing {spacing}: the rotations act on the voxel grid")
+            poses = poses.clone()
+            poses[:3] /= torch.tensor(spacing, device=device, dtype=poses.dtype)[:, None]
         out, nufft_info = self.corrupt(image, poses, slow)
         info.update(nufft_info)
         if any(pad):
@@ -619,15 +631,16 @@ class KSpaceMotion(tio.IntensityTransform):
         self.last_euler_motion_params = params
         self.last_params = {
             "name": "KSpaceMotion", "seed": int(seed), "kspace_order": order, **drawn,
-            "max_abs_translation_vox": round(float(trans.abs().max()), 3),
+            f"max_abs_translation_{self.translation_unit}": round(float(trans.abs().max()), 3),
             "max_abs_rotation_deg": round(float(rot.abs().max()), 3),
-            "max_pose_distance_vox": round(float(torch.cdist(trans.T, trans.T).max()), 3),
+            f"max_pose_distance_{self.translation_unit}": round(float(torch.cdist(trans.T, trans.T).max()), 3),
             "max_pose_distance_deg": round(float(torch.cdist(rot.T, rot.T).max()), 3),
             "images": per_image,
         }
         subject["applied_params"] = list(subject.get("applied_params", [])) + [self.last_params]
-        logger.info("[KSpaceMotion] seed=%d kspace_order=%s, max |t|=%.2f vox, max |r|=%.2f deg", seed, order,
-                    self.last_params["max_abs_translation_vox"], self.last_params["max_abs_rotation_deg"])
+        logger.info("[KSpaceMotion] seed=%d kspace_order=%s, max |t|=%.2f %s, max |r|=%.2f deg", seed, order,
+                    self.last_params[f"max_abs_translation_{self.translation_unit}"], self.translation_unit,
+                    self.last_params["max_abs_rotation_deg"])
         return subject
 
     # ------------------------------------------------------------------ torchio

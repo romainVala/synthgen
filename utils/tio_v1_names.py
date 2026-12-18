@@ -133,7 +133,9 @@ def _motion(a: Dict) -> Dict:
     """Arguments of RandomMotionFromTimeCourse -> KSpaceMotion: camelCase names -> snake_case, the defaults
     of RandomMotionFromTimeCourse kept (they differ from those of KSpaceMotion), ``metrics`` / ``nufft_type``
     dropped. NB: the third value (probability) of noiseBasePars / swallowFrequency / suddenFrequency had no
-    effect in RandomMotionFromTimeCourse (bug: the three movements were always added); KSpaceMotion applies it."""
+    effect in RandomMotionFromTimeCourse (bug: the three movements were always added); KSpaceMotion applies it.
+    The translations were in voxels in RandomMotionFromTimeCourse, they are in mm in KSpaceMotion (same at 1 mm;
+    ``"translation_unit": "vox"`` for the 1.x meaning)."""
     a = dict(a)
     dropped = [k for k in MOTION_V1_DROPPED if a.pop(k, None) is not None]
     if dropped:
