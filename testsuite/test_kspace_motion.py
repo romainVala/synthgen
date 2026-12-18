@@ -236,3 +236,18 @@ def test_gpu_matches_cpu(volume):
     gpu = _run(volume, p)
     assert gpu["applied_params"][-1]["images"]["img"]["nufft"] in ("cufinufft", "finufft")
     torch.testing.assert_close(gpu["img"].data, cpu["img"].data, atol=ATOL, rtol=0)
+
+
+@needs_tio2
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
+def test_gpu_replay_with_coregistration_is_exact():
+    """The joint histogram of the coregistration (index_add) runs in deterministic mode on CUDA."""
+    s = _head()
+    set_device("cuda")
+    kw = {**{k: v for k, v in _user_v2().items() if k != "p"}, "coregistration_to_orig": True}
+    t = KSpaceMotion(**kw, coregistration_options={"num_resolutions": 2, "max_iterations": 100})
+    torch.manual_seed(0)
+    out = t(s)
+    again = t.apply_with_params(s, {"seed": out.applied_transforms[-1].params["seed"]})
+    assert torch.equal(out["image"].data, again["image"].data)
+    assert not torch.are_deterministic_algorithms_enabled()  # global setting restored

@@ -166,6 +166,10 @@ def _nufft_type2(points: torch.Tensor, image: torch.Tensor, eps: float) -> Tuple
         return k.to(device), info
     key = (tuple(image.shape), device.type)
     e = max(float(eps), _EPS_OK.get(key, 0.0))
+    if device.type == "cpu":  # finufft single precision: limit ~6.4e-8 x the largest size (checked 16 to 468)
+        e = max(e, 7e-8 * max(image.shape))
+    else:  # cufinufft allocates outside the torch caching allocator: give it back what torch holds unused
+        torch.cuda.empty_cache()
     while True:
         try:
             out = pf.finufft_type2(points, image, modeord=0, isign=-1, eps=e)
@@ -530,7 +534,13 @@ class KSpaceMotion(tio.IntensityTransform):
         reg = self._registration()
         reg.device = corrupted.device
         sp = tuple(float(s) for s in spacing)
-        result = reg.register(still.float(), corrupted.float(), fixed_spacing=sp)
+        # deterministic index_add of the joint histogram on CUDA (atomics otherwise): exact replay
+        previous = torch.are_deterministic_algorithms_enabled(), torch.is_deterministic_algorithms_warn_only_enabled()
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        try:
+            result = reg.register(still.float(), corrupted.float(), fixed_spacing=sp)
+        finally:
+            torch.use_deterministic_algorithms(previous[0], warn_only=previous[1])
         out = result.resample(corrupted.float()).clamp_min(0)
         params = result.parameters.detach().cpu()
         info = {"coreg_rotation_deg": [round(math.degrees(float(v)), 3) for v in params[:3]],
