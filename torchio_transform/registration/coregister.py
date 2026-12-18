@@ -21,6 +21,8 @@ import numpy as np
 import torch
 import torchio as tio
 
+from utils.tio_compat import TIO2, affine_array, label_map, scalar_image
+
 from ..common.fields import default_device
 from .elastixtorch import Registration, RegistrationResult, resample
 from .elastixtorch.resample import grid_points
@@ -59,8 +61,10 @@ class ElastixCoregister(tio.SpatialTransform):
         nearest neighbour.
     default_value : value of the points that fall outside the moving image.
     seed : seed of the random sampling (default: fixed, as in ElastixTorch).
-    device : where the registration and the resampling run (default: ``$SYNTHGEN_DEVICE``, else cuda when
-        available).
+
+    No ``device`` argument: the registration and the resampling run on the synthgen device, one setting for
+    the whole run (``generate.py --device``, else ``$SYNTHGEN_DEVICE``, else cuda; ``set_device``).
+    The transform is deterministic (fixed seed): with TorchIO 2 its history holds no parameter.
 
     The images must have the same orientation as the target (direction cosines); the spacings and the
     origins may differ (the registration is done in mm). The estimated parameters are appended to
@@ -83,10 +87,15 @@ class ElastixCoregister(tio.SpatialTransform):
         alpha: float = 1.0,
         default_value: float = 0.0,
         seed: int = 0,
-        device: Optional[str] = None,
         verbose: bool = False,
         **kwargs,
     ):
+        if "device" in kwargs:
+            raise TypeError("ElastixCoregister: no 'device' argument, the device is one setting for the whole run: "
+                            "generate.py --device, else $SYNTHGEN_DEVICE (torchio_transform.common.set_device)")
+        for key in ("include", "exclude"):  # "exclude": "label" (JSON) -> ["label"]
+            if isinstance(kwargs.get(key), str):
+                kwargs[key] = [kwargs[key]]
         super().__init__(**kwargs)
         self.target = target
         self.estimation_mapping = estimation_mapping
@@ -101,13 +110,17 @@ class ElastixCoregister(tio.SpatialTransform):
         self.A, self.alpha = A, alpha
         self.default_value = default_value
         self.seed = seed
-        self.device = default_device(device)
         self.verbose = verbose
         # validates the options now rather than at the first subject
         self._registration()
         self.results: Dict[str, RegistrationResult] = {}
         self.args_names = ["target", "estimation_mapping", "transform", "metric", "num_resolutions",
                            "max_iterations", "num_samples", "num_bins", "final_order", "default_value", "seed"]
+
+    @property
+    def device(self) -> torch.device:
+        """The run device (:func:`default_device`), read at each application."""
+        return default_device()
 
     def _registration(self) -> Registration:
         return Registration(transform=self.transform, metric=self.metric, num_resolutions=self.num_resolutions,
@@ -126,7 +139,7 @@ class ElastixCoregister(tio.SpatialTransform):
             data = data[None] if data.ndim == 3 else data
             if data.ndim != 4:
                 raise ValueError(f"ElastixCoregister: target must be (X, Y, Z) or (C, X, Y, Z), got {tuple(data.shape)}")
-            return tio.ScalarImage(tensor=data, affine=np.eye(4))
+            return scalar_image(data, np.eye(4))
         if isinstance(target, str) and target in subject:
             return subject[target]
         if Path(str(target)).is_file():
@@ -203,10 +216,25 @@ class ElastixCoregister(tio.SpatialTransform):
         return out.reshape(shape)
 
     # ------------------------------------------------------------------ torchio
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+    def _images(self, subject: tio.Subject) -> Dict[str, tio.Image]:
+        """All the images of the subject (scalar images and label maps), filtered by include / exclude."""
+        images = dict(subject.images) if TIO2 else dict(subject.get_images_dict(intensity_only=False))
+        if self.include is not None:
+            images = {k: v for k, v in images.items() if k in self.include}
+        if self.exclude is not None:
+            images = {k: v for k, v in images.items() if k not in self.exclude}
+        return images
+
+    if TIO2:
+        def apply_transform(self, batch, params: Dict):
+            return batch.map_subjects(self.apply_to_subject, copy=False)
+    else:
+        def apply_transform(self, subject: tio.Subject) -> tio.Subject:
+            return self.apply_to_subject(subject)
+
+    def apply_to_subject(self, subject: tio.Subject) -> tio.Subject:
         target = self._target_image(subject)
-        images = {k: v for k, v in subject.get_images_dict(intensity_only=False, include=self.include,
-                                                           exclude=self.exclude).items()
+        images = {k: v for k, v in self._images(subject).items()
                   if not (isinstance(self.target, str) and k == self.target)}
         fixed = target.data[0].to(self.device, torch.float32)
         f_spacing = tuple(float(s) for s in _geometry(target)[0])
@@ -222,8 +250,13 @@ class ElastixCoregister(tio.SpatialTransform):
                                            moving_origin=self._local_origin(moving_img, target).to(self.device))
             self.results[est] = result
             for name in names:
-                images[name].set_data(self._resample(images[name], result, target))
-                images[name].affine = np.asarray(target.affine).copy()
+                moved = self._resample(images[name], result, target)
+                if TIO2:  # TorchIO 2: data and affine are replaced together (new image of the same class)
+                    make = label_map if isinstance(images[name], tio.LabelMap) else scalar_image
+                    subject[name] = make(moved, affine_array(target))
+                else:
+                    images[name].set_data(moved)
+                    images[name].affine = np.asarray(target.affine).copy()
             parameters = result.parameters.cpu()
             info = {"name": "ElastixCoregister", "estimated_on": est, "applied_to": names,
                     "transform": self.transform, "parameters": [round(float(v), 6) for v in parameters],

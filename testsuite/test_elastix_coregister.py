@@ -6,10 +6,24 @@ import torch
 import torch.nn.functional as F
 import torchio as tio
 
+from torchio_transform.common.fields import set_device
 from torchio_transform.registration import REGISTRATION_TRANSFORMS, ElastixCoregister
+from utils.tio_compat import label_map, scalar_image
 
 SHAPE = (40, 40, 40)
-FAST = dict(num_resolutions=3, max_iterations=150, device="cpu")
+FAST = dict(num_resolutions=3, max_iterations=150)
+
+
+@pytest.fixture(autouse=True)
+def cpu_device():
+    """One device setting for the run (no device argument in the transforms)."""
+    set_device("cpu")
+    yield
+    set_device(None)
+
+
+def _img(t, affine=None):
+    return scalar_image(t, np.eye(4) if affine is None else affine)
 
 
 def _phantom(shape=SHAPE, seed=0):
@@ -63,7 +77,7 @@ def fixed():
 def test_rigid_motion_is_recovered_and_corrected(fixed):
     truth = _rigid((4.0, -5.0, 6.0), (3.0, -2.0, 1.5))
     moving = _warp(fixed, truth)
-    subject = tio.Subject(ref=tio.ScalarImage(tensor=fixed[None]), img=tio.ScalarImage(tensor=moving[None]))
+    subject = tio.Subject(ref=_img(fixed[None]), img=_img(moving[None]))
     t = ElastixCoregister(target="ref", **FAST)
     out = t(subject)
     assert _rms_error(t.results["img"].matrix.cpu(), truth) < 0.7
@@ -81,8 +95,8 @@ def test_mapping_applies_the_registration_to_label_maps(fixed):
     truth = _rigid((0, 0, 0), (3.0, 0, 0))
     moving = _warp(fixed, truth)
     lab = (moving > 0.9).to(torch.int16)
-    subject = tio.Subject(ref=tio.ScalarImage(tensor=fixed[None]), img=tio.ScalarImage(tensor=moving[None]),
-                          label=tio.LabelMap(tensor=lab[None]))
+    subject = tio.Subject(ref=_img(fixed[None]), img=_img(moving[None]),
+                          label=label_map(lab[None], np.eye(4)))
     out = ElastixCoregister(target="ref", estimation_mapping="img", transform="translation", **FAST)(subject)
     moved = out["label"].data[0]
     assert moved.dtype == torch.int16 and set(moved.unique().tolist()) <= {0, 1}
@@ -93,9 +107,9 @@ def test_mapping_applies_the_registration_to_label_maps(fixed):
 
 def test_default_mapping_leaves_label_maps(fixed):
     lab = (fixed > 0.9).to(torch.int16)[None]
-    subject = tio.Subject(ref=tio.ScalarImage(tensor=fixed[None]), img=tio.ScalarImage(tensor=fixed[None]),
-                          label=tio.LabelMap(tensor=lab.clone()))
-    out = ElastixCoregister(target="ref", num_resolutions=1, max_iterations=20, device="cpu")(subject)
+    subject = tio.Subject(ref=_img(fixed[None]), img=_img(fixed[None]),
+                          label=label_map(lab.clone(), np.eye(4)))
+    out = ElastixCoregister(target="ref", num_resolutions=1, max_iterations=20)(subject)
     torch.testing.assert_close(out["label"].data, lab)
 
 
@@ -104,8 +118,8 @@ def test_origins_are_handled_in_millimetres(fixed):
     the target, the registration must find the identity (in world coordinates)."""
     aff = np.eye(4)
     aff[0, 3] = 5.0
-    subject = tio.Subject(ref=tio.ScalarImage(tensor=fixed[None]),
-                          img=tio.ScalarImage(tensor=_warp(fixed, _rigid((0, 0, 0), (-5.0, 0, 0)))[None], affine=aff))
+    subject = tio.Subject(ref=_img(fixed[None]),
+                          img=_img(_warp(fixed, _rigid((0, 0, 0), (-5.0, 0, 0)))[None], aff))
     out = ElastixCoregister(target="ref", transform="translation", **FAST)(subject)
     assert out["applied_params"][-1]["parameters"] == pytest.approx([0.0, 0.0, 0.0], abs=0.4)
     np.testing.assert_allclose(out["img"].affine, np.eye(4))
@@ -113,9 +127,9 @@ def test_origins_are_handled_in_millimetres(fixed):
 
 def test_different_orientations_raise(fixed):
     aff = np.diag([-1.0, 1.0, 1.0, 1.0])
-    subject = tio.Subject(ref=tio.ScalarImage(tensor=fixed[None]), img=tio.ScalarImage(tensor=fixed[None], affine=aff))
+    subject = tio.Subject(ref=_img(fixed[None]), img=_img(fixed[None], aff))
     with pytest.raises(ValueError, match="orientation"):
-        ElastixCoregister(target="ref", device="cpu")(subject)
+        ElastixCoregister(target="ref")(subject)
 
 
 def test_invalid_options_raise_at_construction():
@@ -128,13 +142,15 @@ def test_corrects_the_global_shift_of_kspace_motion(fixed):
     from torchio_transform.artifacts import KSpaceMotion
     p = np.zeros((6, 10))
     p[0], p[4] = 3.0, 4.0                                  # constant pose: a global rigid shift, no artefact
+    # the still copy is an image of the subject (TorchIO 2 has no ``keep``); KSpaceMotion(coregistration_to_orig)
+    # does the same inside one transform
     pipeline = tio.Compose([
-        KSpaceMotion(euler_motion_params=p, kspace_order=(0, 2, 1), device="cpu", keep={"img": "img_still"}),
+        KSpaceMotion(euler_motion_params=p, kspace_order=(0, 2, 1), include=["img"]),
         ElastixCoregister(target="img_still", estimation_mapping="img", **FAST),
     ])
-    out = pipeline(tio.Subject(img=tio.ScalarImage(tensor=fixed[None])))
-    moved = KSpaceMotion(euler_motion_params=p, kspace_order=(0, 2, 1), device="cpu")(
-        tio.Subject(img=tio.ScalarImage(tensor=fixed[None])))["img"].data[0]
+    out = pipeline(tio.Subject(img=_img(fixed[None]), img_still=_img(fixed[None].clone())))
+    moved = KSpaceMotion(euler_motion_params=p, kspace_order=(0, 2, 1))(
+        tio.Subject(img=_img(fixed[None])))["img"].data[0]
     inner = (slice(8, -8),) * 3
     before = float(((moved - fixed)[inner] ** 2).mean())
     after = float(((out["img"].data[0] - fixed)[inner] ** 2).mean())
@@ -145,16 +161,17 @@ def test_registered_by_name():
     assert REGISTRATION_TRANSFORMS["ElastixCoregister"] is ElastixCoregister
     pytest.importorskip("commentjson")
     from utils.transform_parsing import parse_transform
-    t = parse_transform([{"name": "ElastixCoregister", "attributes": {"target": "ref", "device": "cpu"}}])
+    t = parse_transform([{"name": "ElastixCoregister", "attributes": {"target": "ref"}}])
     assert isinstance(t.transforms[0], ElastixCoregister)
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
 def test_gpu_matches_the_truth(fixed):
     truth = _rigid((3.0, 2.0, -4.0), (2.0, 2.5, -1.0))
-    subject = tio.Subject(ref=tio.ScalarImage(tensor=fixed[None]),
-                          img=tio.ScalarImage(tensor=_warp(fixed, truth)[None]))
-    t = ElastixCoregister(target="ref", num_resolutions=3, max_iterations=150, device="cuda")
+    subject = tio.Subject(ref=_img(fixed[None]),
+                          img=_img(_warp(fixed, truth)[None]))
+    set_device("cuda")
+    t = ElastixCoregister(target="ref", num_resolutions=3, max_iterations=150)
     out = t(subject)
     assert t.results["img"].matrix.device.type == "cuda"
     assert out["img"].data.device.type == "cpu"

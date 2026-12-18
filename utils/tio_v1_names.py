@@ -119,7 +119,34 @@ def _rescale(a: Dict) -> Dict:
     return a
 
 
+# RandomMotionFromTimeCourse (romainVala/torchio, finufft + SimpleITK) -> KSpaceMotion (torchio_transform.artifacts)
+MOTION_V1_NAMES = {
+    "nT": "n_t", "maxDisp": "max_disp", "maxRot": "max_rot", "noiseBasePars": "noise_base",
+    "swallowFrequency": "swallow_frequency", "swallowMagnitude": "swallow_magnitude",
+    "suddenFrequency": "sudden_frequency", "suddenMagnitude": "sudden_magnitude",
+    "maxGlobalDisp": "max_global_disp", "maxGlobalRot": "max_global_rot",
+}
+MOTION_V1_DROPPED = ("metrics", "nufft_type")
+
+
+def _motion(a: Dict) -> Dict:
+    """Arguments of RandomMotionFromTimeCourse -> KSpaceMotion: camelCase names -> snake_case, the defaults
+    of RandomMotionFromTimeCourse kept (they differ from those of KSpaceMotion), ``metrics`` / ``nufft_type``
+    dropped. NB: the third value (probability) of noiseBasePars / swallowFrequency / suddenFrequency had no
+    effect in RandomMotionFromTimeCourse (bug: the three movements were always added); KSpaceMotion applies it."""
+    a = dict(a)
+    dropped = [k for k in MOTION_V1_DROPPED if a.pop(k, None) is not None]
+    if dropped:
+        logger.info("RandomMotionFromTimeCourse -> KSpaceMotion: %s ignored", dropped)
+    out = {"n_t": 200, "max_disp": (2, 5), "max_rot": (2, 5), "noise_base": (5, 15), "swallow_frequency": (0, 5),
+           "swallow_magnitude": (2, 6), "sudden_frequency": (0, 5), "sudden_magnitude": (2, 6),
+           "max_global_disp": (1, 2), "max_global_rot": (1, 2), "oversampling_pct": 0.3}  # 1.x defaults
+    out.update({MOTION_V1_NAMES.get(k, k): v for k, v in a.items()})
+    return out
+
+
 V1_TO_V2 = {
+    "RandomMotionFromTimeCourse": ("KSpaceMotion", _motion),
     "RandomAffine": ("Affine", _affine),
     "RandomElasticDeformation": ("ElasticDeformation", _elastic),
     "RandomNoise": ("Noise", _noise),
