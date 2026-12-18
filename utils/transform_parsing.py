@@ -14,6 +14,8 @@ from torchio_transform.common.anomaly import AnomalyTransform
 from torchio_transform.synthmri import ANOMALY_TRANSFORMS
 from utils.tio_compat import TIO2
 from utils.tio_v1_names import translate
+from torchio_transform.artifacts import ARTIFACT_TRANSFORMS
+from torchio_transform.registration import REGISTRATION_TRANSFORMS
 from utils.file import resolve_repo_path
 from utils.logger import BLUE, RESET, configure_logging
 
@@ -87,15 +89,20 @@ def parse_transform(defn: Union[Dict, List]) -> tio.Transform:
         logger.warning("TorchIO 1: %s -> RandomLabelsToImage (plain random contrast, no constraint)", name)
         name, attrs = "RandomLabelsToImage", {k: v for k, v in attrs.items() if k in _V1_CONTRAST_KEYS}
 
-    # Resolve class: torchio, then the new anomaly transforms (torchio_transform), then transforms_class
-    if hasattr(tio.transforms, name):
+    # Resolve class: the artefact and registration transforms (torchio_transform.artifacts / .registration),
+    # torchio, then the new anomaly transforms (torchio_transform), then transforms_class
+    if name in ARTIFACT_TRANSFORMS:
+        cls = ARTIFACT_TRANSFORMS[name]
+    elif name in REGISTRATION_TRANSFORMS:
+        cls = REGISTRATION_TRANSFORMS[name]
+    elif hasattr(tio.transforms, name):
         cls = getattr(tio.transforms, name)
     elif name in ANOMALY_TRANSFORMS:
         cls = ANOMALY_TRANSFORMS[name]
     elif hasattr(tf, name):
         cls = getattr(tf, name)
     else:
-        raise ValueError(f"Unknown transform {defn['name']!r} (not in torchio, torchio_transform.synthmri "
+        raise ValueError(f"Unknown transform {defn['name']!r} (not in torchio_transform.artifacts / .registration, torchio, torchio_transform.synthmri "
                          "nor transforms_class)")
     # anomaly transforms need the label table: default = the labels_csv of the dataset
     if isinstance(cls, type) and issubclass(cls, AnomalyTransform):
