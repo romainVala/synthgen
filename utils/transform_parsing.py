@@ -12,6 +12,8 @@ from transforms_class.GraphContrastLabelsToImage import GraphContrastLabelsToIma
 from transforms_class.transformPipeline import TransformPipeline
 from torchio_transform.common.anomaly import AnomalyTransform
 from torchio_transform.synthmri import ANOMALY_TRANSFORMS
+from torchio_transform.artifacts import ARTIFACT_TRANSFORMS
+from torchio_transform.registration import REGISTRATION_TRANSFORMS
 from utils.file import resolve_repo_path
 from utils.logger import BLUE, RESET, configure_logging
 
@@ -72,8 +74,13 @@ def parse_transform(defn: Union[Dict, List]) -> tio.Transform:
     if isinstance(defn, list):
         return TransformPipeline([parse_transform(d) for d in defn])
 
-    # Resolve class: torchio, then the new anomaly transforms (torchio_transform), then transforms_class
-    if hasattr(tio.transforms, defn["name"]):
+    # Resolve class: the artefact and registration transforms (torchio_transform.artifacts / .registration),
+    # torchio, then the new anomaly transforms (torchio_transform), then transforms_class
+    if defn["name"] in ARTIFACT_TRANSFORMS:
+        cls = ARTIFACT_TRANSFORMS[defn["name"]]
+    elif defn["name"] in REGISTRATION_TRANSFORMS:
+        cls = REGISTRATION_TRANSFORMS[defn["name"]]
+    elif hasattr(tio.transforms, defn["name"]):
         cls = getattr(tio.transforms, defn["name"])
     elif defn["name"] in ANOMALY_TRANSFORMS:
         cls = ANOMALY_TRANSFORMS[defn["name"]]
