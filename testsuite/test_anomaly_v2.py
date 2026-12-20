@@ -165,3 +165,25 @@ def test_cyst_healthy_is_csf(anomaly):
         assert torch.isin(healthy[pocket], torch.tensor(tab.ids(["CSF", "Ventricles"]))).all()
     else:
         assert not pocket.any() and torch.equal(labels, healthy)
+
+
+def test_anomaly_overlap_metrics():
+    """Volumetry of the anomaly against the healthy tissues: shares of the anomaly per tissue sum to 1,
+    share of each tissue hit = overlap / tissue volume, components of all the anomaly labels together."""
+    import numpy as np
+    from scipy import ndimage as ndi
+    from torchio_transform.common.labels import LabelTable, mask_of
+    from utils.topology import anomaly_overlap
+    t = PushingAnomaly(type="metastasis", n_anomalies=2, work_spacing_mm=2.0, labels_csv=ALLEN_CSV)
+    out = t.apply_to_subject(tio.Subject(label=tio.LabelMap(ALLEN_1MM)), 2)
+    lab, hl = out["label"].data, out["__label_without_lesion"].data
+    ov = anomaly_overlap(lab, hl, out["anomaly_groups"], (1.0,) * 3, ALLEN_CSV)
+    tot = ov["total"]
+    ids = sorted({int(v) for g in out["anomaly_groups"] for v in g["labels"]})
+    m = mask_of(lab[0], ids)
+    assert tot["volume_mm3"] == int(m.sum())
+    assert abs(sum(tot["in_tissue"].values()) - 1) < 1e-3
+    tab = LabelTable(ALLEN_CSV)
+    wm = mask_of(hl[0], tab.ids({"region": ["WM"]}))
+    assert abs(tot["tissue_hit"]["WM"] - int((m & wm).sum()) / int(wm.sum())) < 1e-4
+    assert tot["n_components"] == ndi.label(m.numpy(), np.ones((3, 3, 3)))[1] >= 1

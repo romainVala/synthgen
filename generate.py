@@ -19,7 +19,7 @@ from utils.config import get_label_set_config, load_config, tissue_names_from
 from utils.transform_parsing import get_default_labels_csv, resolve_transform_anatomies
 from utils.resample import pool_remap, reduce_resolution, rescale_affine_corrected
 from utils.subject_loading import add_subregions_labels, load_subject
-from utils.topology import group_components
+from utils.topology import anomaly_overlap, group_components
 from utils.sample_outputs import (append_metrics_row, build_output_path, label_volumes, metrics_row, pool_mode,
                                   res_tag, save_image_int16, save_partial_volumes, sym_original,
                                   tissue_intensity_stats, transform_params, write_info)
@@ -459,6 +459,12 @@ def save_hr_labels(subject_spatial: tio.Subject, full_history: Dict, sujname: st
                             "output_healthy" if has_noles else "output": group_components(
                                 out_lab.data, spacing_hr, topology_groups, get_default_labels_csv())}
         info["topology"]["time_s"] = round(time.time() - t_topo, 1)
+    if has_noles and info["anomaly_groups"]:  # anomaly volume per healthy tissue, components
+        t_ov = time.time()
+        info["anomaly_overlap"] = anomaly_overlap(subject_spatial.label.data,
+                                                  subject_spatial["__label_without_lesion"].data,
+                                                  info["anomaly_groups"], spacing_hr, get_default_labels_csv())
+        info["anomaly_overlap"]["time_s"] = round(time.time() - t_ov, 1)
     info_path = build_output_path(output_dir, output_name, "Info", subject_spatial["suffix"], "st").replace(
         ".nii.gz", ".json")
     return info, info_path

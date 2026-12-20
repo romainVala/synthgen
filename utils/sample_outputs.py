@@ -291,6 +291,14 @@ def metrics_row(info: Dict, pool_info: Dict, c_entry: Dict, tissue_names: Dict[i
         row[f"islands_{g}_out_mm3"] = st["islands_mm3"]
     for g, st in (pool_info.get("topology") or {}).items():
         row[f"ncc_{g}_pool"] = st["n"]
+    # anomalies against the healthy tissues (HR): volume, components, share per tissue
+    tot = (info.get("anomaly_overlap") or {}).get("total")
+    if tot:
+        row["anomaly_mm3"], row["anomaly_ncc"] = tot["volume_mm3"], tot["n_components"]
+        for t, f in (tot.get("in_tissue") or {}).items():
+            row[f"anom_in_{t}"] = f
+        for t, f in (tot.get("tissue_hit") or {}).items():
+            row[f"anom_hit_{t}"] = f
     for name, vol in pool_info["volumes_tissue_mm3"].items():
         row[f"vol_{name}"] = vol
     drawn = ci.get("means_all") or {}
