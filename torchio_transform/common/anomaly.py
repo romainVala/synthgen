@@ -267,7 +267,6 @@ class AnomalyTransform(tio.Transform):
                     p["center_vox"] = ws.to_full(p["center_vox"])
             params["work_factor"] = f
         labels, healthy = state.flush(mode=self.flush_interpolation)
-        labels, healthy = self.postprocess(state, labels, healthy, params)
         if state.displacement is not None:  # local deformation: jacobian / displacement statistics
             params.update({k: round(v, 4) for k, v in field_stats(state.displacement, grid).items()})
         img.set_data(labels[None].to(img.data.dtype))
@@ -283,8 +282,3 @@ class AnomalyTransform(tio.Transform):
 
     def generate(self, state: DeferredState, lab: torch.Tensor, spacing, gen, params: Dict, groups: List[Dict]):
         raise NotImplementedError
-
-    def postprocess(self, state: DeferredState, labels: torch.Tensor, healthy: torch.Tensor,
-                    params: Dict) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Full-resolution edit of the flushed (labels, healthy); default: none."""
-        return labels, healthy

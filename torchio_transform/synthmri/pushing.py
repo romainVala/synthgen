@@ -7,8 +7,11 @@ mass effect on the healthy tissue, built on the torch primitives.
   foci, infiltrating mode (previous TumorLesion);
 * ``cyst``  : pocket in the extra-cerebral CSF pushing the brain. With probability
   ``cyst_anomaly_proba`` it looks like a tumour (core / necrosis / ring, no
-  edema), otherwise it is a plain CSF pocket (no anomaly label: CSF push only,
-  the healthy volume gets the pocket too).
+  edema), otherwise it is a plain CSF pocket (no anomaly label: CSF push only).
+  In both cases the healthy volume gets the CSF pocket.
+
+The anomalies only add labels and a deformation: the healthy volume is the input deformed
+by the mass effect, except under a cyst (CSF).
 
 Edema: geodesic growth from the core through the tissues of ``edema_speed`` (WM by
 default; with probability ``edema_extra_proba`` also those of ``edema_extra_speed``,
@@ -148,7 +151,6 @@ TYPE_PRESETS = {
         "n_foci": (1, 1),
         "infiltrating_proba": 0.0,
         "edema_proba": 0.0,
-        "p_eat_gm": 0.0,
         "mass_effect_frac": (0.6, 1.0),
         "cyst_anomaly_proba": 0.5,
         "n_anomalies": (1, 5),
@@ -207,15 +209,12 @@ class PushingAnomaly(AnomalyTransform):
     ring_proba / ring_mm : enhancing ring thickness.
     edema_proba / edema_mm : edema extent from the core, scaled by the tissue
         speed (``edema_speed``) and modulated by a GRF.
+    edema_modulation : relative amplitude of that GRF (irregular edema border; 0 = smooth).
     edema_extra_proba / edema_extra_speed : probability that the edema may also grow in
         the extra tissues (GM, cerebellar GM) and their speeds.
     paint_on : tissues the tumour may be painted on (default: brain minus the deep nuclei).
     n_anomalies : number of anomalies inserted by one call (cyst preset: 1-5).
     edema_labels : host group -> edema label name.
-    p_eat_gm : probability that the GM under the edema is "eaten": GM edema
-        becomes WM edema and the healthy volume turns GM -> WM there.
-    eat_gm_remove_islands : remove the GM dots that the "GM eaten" edit cuts off the
-        cortex inside the WM (see :meth:`postprocess`).
     mass_effect_frac / mass_effect_max_mm : push amplitude A = frac x radius, capped.
     ring_modulation : relative GRF modulation of the ring thickness.
     anomaly_name : name of the layer and of the ``anomaly_groups`` entry.
@@ -258,8 +257,7 @@ class PushingAnomaly(AnomalyTransform):
         edema_mm=(3.0, 15.0),
         edema_speed: Optional[Dict[str, float]] = None,
         edema_labels: Optional[Dict[str, str]] = None,
-        p_eat_gm: float = 0.25,
-        eat_gm_remove_islands: bool = True,
+        edema_modulation: float = 0.4,
         mass_effect_frac=(0.3, 0.8),
         mass_effect_max_mm: float = 16.0,
         core_label="Tumor_core",
@@ -305,8 +303,7 @@ class PushingAnomaly(AnomalyTransform):
         self.edema_proba, self.edema_mm = edema_proba, edema_mm
         self.edema_speed = edema_speed or DEFAULT_EDEMA_SPEED
         self.edema_labels = edema_labels or DEFAULT_EDEMA_LABELS
-        self.p_eat_gm = p_eat_gm
-        self.eat_gm_remove_islands = eat_gm_remove_islands
+        self.edema_modulation = edema_modulation
         self.mass_effect_frac, self.mass_effect_max_mm = mass_effect_frac, mass_effect_max_mm
         self.core_v = self.table.value(core_label)
         self.necro_v = self.table.value(necrosis_label)
@@ -321,91 +318,6 @@ class PushingAnomaly(AnomalyTransform):
         self.cyst_label, self.calcification_label = cyst_label, calcification_label
         self.cyst_v = self.table.value(cyst_label) if cyst_label in self.table.value_of else None
         self.calc_v = self.table.value(calcification_label) if calcification_label in self.table.value_of else None
-
-    # ------------------------------------------------------------- postprocess
-    def postprocess(self, state, labels, healthy, params):
-        """Remove the GM islands cut off by the "GM eaten" edit (full resolution).
-
-        The edit turns the GM under the edema into WM. Its mask (computed on the work
-        grid, cut by the edema boundary and its GRF modulation) leaves GM pieces that
-        are no longer connected to the cortex: isolated GM dots inside the WM.
-        In a box around each ``gm_eaten`` layer, a GM component (tissue level,
-        26-connectivity) is removed when (1) it does not reach the box border,
-        (2) it is new (its GM before the edit was larger) and (3) at least 95 % of
-        the voxels around it are WM (or edema / lesion) in the healthy volume: a dot
-        in the WM, not a piece of cortex touching the CSF. It takes the nearest non-GM
-        label (healthy: WM; labels: WM or edema). Pre-existing GM islands are kept."""
-        layers = [la for la in state.layers if la.name == "gm_eaten"]
-        if not layers or not any(t.eat_gm_remove_islands for t in (self.sub or [self])):
-            return labels, healthy
-        import math
-        import numpy as np
-        from scipy import ndimage as ndi
-        gm_ids = self.table.ids("GM")
-        wm_ids = self.table.ids("WM")
-        S = state.grid.full_shape
-        st26 = np.ones((3, 3, 3), bool)
-        n_removed = 0
-        for la in layers:
-            margin = 2 + la.scale
-            if la.psi is not None:
-                margin += int(math.ceil(float(la.psi.abs().max())))
-            lo = [max(0, la.offset[a] - margin) for a in range(3)]
-            hi = [min(S[a], la.offset[a] + la.values.shape[a] * la.scale + margin) for a in range(3)]
-            box = tuple(slice(l, h) for l, h in zip(lo, hi))
-            gm_after = mask_of(healthy[box], gm_ids).cpu().numpy()
-            cc, n = ndi.label(gm_after, structure=st26)
-            if n <= 1:
-                continue
-            border = np.zeros(gm_after.shape, bool)
-            for a in range(3):
-                idx = [slice(None)] * 3
-                idx[a] = [0, -1]
-                border[tuple(idx)] = True
-            inner = np.setdiff1d(np.arange(1, n + 1), np.unique(cc[border]))
-            if not len(inner):
-                continue
-            # GM before the edit (base through the composed field, slab by slab)
-            before = torch.cat([state._sample_base((slice(z, min(z + 32, hi[0])), box[1], box[2]))
-                                for z in range(lo[0], hi[0], 32)])
-            gm_before = mask_of(before, gm_ids).cpu().numpy()
-            cb, _ = ndi.label(gm_before, structure=st26)
-            size_b = np.bincount(cb.ravel())
-            size_a = np.bincount(cc.ravel())
-            # host = WM in the healthy volume, or anything the lesion painted (edema) in the labels
-            host = mask_of(healthy[box], wm_ids).cpu().numpy() | (labels[box] != healthy[box]).cpu().numpy()
-            objs = ndi.find_objects(cc)
-            isl = np.zeros(gm_after.shape, bool)
-            for k in inner:
-                sl = tuple(slice(max(0, s_.start - 1), s_.stop + 1) for s_ in objs[k - 1])
-                comp = cc[sl] == k
-                kb = cb[sl][comp][0]
-                if size_b[kb] <= size_a[k]:  # unchanged by the edit: pre-existing island
-                    continue
-                ring = ndi.binary_dilation(comp, st26) & ~comp
-                if host[sl][ring].mean() >= 0.95:
-                    isl[sl] |= comp
-                    n_removed += 1
-            if not isl.any():
-                continue
-            # nearest non-GM label, on the bounding box of the islands (+ margin)
-            z, y, x = np.nonzero(isl)
-            m = 8
-            sub = tuple(slice(max(0, int(v.min()) - m), int(v.max()) + m + 1) for v in (z, y, x))
-            gbox = tuple(slice(b.start + s_.start, b.start + min(s_.stop, b.stop - b.start)) for b, s_ in zip(box, sub))
-            isl_s = isl[sub]
-            for vol in (labels, healthy):  # labels first: compared with the unedited healthy
-                v = vol[gbox].cpu().numpy()
-                src = ~(mask_of(vol[gbox], gm_ids).cpu().numpy()) & (v != 0)
-                if not src.any():
-                    continue
-                _, ind = ndi.distance_transform_edt(~src, return_indices=True)
-                fill = v[tuple(ind)]
-                show = isl_s & (v == healthy[gbox].cpu().numpy()) if vol is labels else isl_s
-                v = np.where(show, fill, v)
-                vol[gbox] = torch.from_numpy(v).to(vol.device, vol.dtype)
-        params["gm_islands_removed"] = n_removed
-        return labels, healthy
 
     # ------------------------------------------------------------- targets
     def target_mask(self, lab, spacing, spec):
@@ -553,21 +465,20 @@ class PushingAnomaly(AnomalyTransform):
             core = (level > level.max() - 0.2) & brain
         core = drop_small(core, spacing, 20.0)
         if self.type == "cyst":
+            # a cyst is a CSF pocket: the healthy volume gets the pocket (most frequent CSF label under
+            # it), also when it looks like a tumour (the anomaly labels are painted on top)
             anomaly = bernoulli(self.cyst_anomaly_proba, gen)
             params["cyst_anomaly"] = anomaly
-            if not anomaly:  # plain CSF pocket: most frequent CSF label under it, in both volumes
-                csf_ids = torch.tensor(self.table.ids(["CSF", "Ventricles"]), device=dev)
-                under = healthy[core & torch.isin(healthy, csf_ids)]
-                if under.numel():
-                    v = int(torch.mode(under.flatten()).values)
-                else:
-                    v = self.table.value("R_CSF")
-                pocket = torch.zeros(cshape, dtype=torch.int16, device=dev)
-                pocket[core] = v
-                state.add_layer(Layer(values=pocket.cpu(), offset=tuple(lo), target="healthy", name="csf_pocket"))
+            csf_ids = torch.tensor(self.table.ids(["CSF", "Ventricles"]), device=dev)
+            under = healthy[core & torch.isin(healthy, csf_ids)]
+            v = int(torch.mode(under.flatten()).values) if under.numel() else self.table.value("R_CSF")
+            pocket = torch.zeros(cshape, dtype=torch.int16, device=dev)
+            pocket[core] = v
+            state.add_layer(Layer(values=pocket.cpu(), offset=tuple(lo), target="healthy", name="csf_pocket"))
+            params["pocket_label"] = self.table.names.get(v, v)
+            if not anomaly:  # plain CSF pocket, no anomaly label
                 state.add_layer(Layer(values=pocket.cpu(), offset=tuple(lo), name="csf_pocket"))
-                params.update({"type": self.type, "pocket_label": self.table.names.get(v, v),
-                               "volume_vox": int(core.sum())})
+                params.update({"type": self.type, "volume_vox": int(core.sum())})
                 return
         din = inner_distance(core, spacing).to(dev)
         lesion = torch.zeros(cshape, dtype=torch.int16, device=dev)
@@ -632,7 +543,6 @@ class PushingAnomaly(AnomalyTransform):
         # ---- edema, extent scaled by the tissue speed of the (deformed) host
         site = params.get("site", str(self.target))
         labels_hosts: Dict[int, List[str]] = {int(v): [site] for v in lesion.unique().tolist() if v != 0}
-        eat = False
         if bernoulli(self.edema_proba, gen):
             if self.edema_rel is not None:
                 ext = min(draw_range(self.edema_rel, gen) * R, self._hi(self.edema_mm))
@@ -648,45 +558,20 @@ class PushingAnomaly(AnomalyTransform):
             # geodesic growth from the core through the edema tissues (connected)
             spd = speed.clone()
             spd[core] = 1.0
-            mod = (1 + 0.4 * grf(8.0)).clamp(min=0.3)
+            mod = (1 + self.edema_modulation * grf(8.0)).clamp(min=0.3)
             gd = geodesic_distance(core, spd, spacing, max_mm=ext * 1.5)
             edema = (~core) & (speed > 0) & (gd < ext * mod)
             edema = connected_to(edema, core)
-            eat = bernoulli(self.p_eat_gm, gen)
-            gm_edema = edema & self.table.mask(healthy, "GM")
             for g_name, e_name in self.edema_labels.items():
                 m = edema & self.table.mask(healthy, g_name)
                 if not m.any():
                     continue
-                if eat and g_name == "GM":
-                    e_name, host = self.edema_labels["WM"], "WM"
-                else:
-                    host = g_name
                 v = self.table.value(e_name)
                 lesion[m] = v
                 labels_hosts.setdefault(v, [])
-                if host not in labels_hosts[v]:
-                    labels_hosts[v].append(host)
-            params.update({"edema_mm": round(ext, 1), "gm_eaten": bool(eat and gm_edema.any())})
-            if eat and gm_edema.any():
-                # healthy volume: GM -> nearest WM label under the eaten edema
-                from scipy.ndimage import distance_transform_edt
-                wm = self.table.mask(healthy, "WM").cpu().numpy()
-                if wm.any():
-                    _, ind = distance_transform_edt(~wm, return_indices=True)
-                    h = healthy.cpu().numpy()
-                    nearest_wm = torch.from_numpy(h[tuple(ind)])
-                    eaten = gm_edema
-                    if getattr(state, "f", 1) > 1:
-                        # work grid coarser than the labels: the mask misses the GM voxels between two
-                        # work voxels (thin GM films left along the eaten zone, broken into dots by
-                        # the pooling): one work voxel more, painted only on the GM (only_on)
-                        eaten = torch.nn.functional.max_pool3d(gm_edema[None, None].float(), 3, 1, 1)[0, 0] > 0
-                    edit = torch.where(eaten.cpu(), nearest_wm, torch.zeros_like(nearest_wm))
-                    # only on the GM (the work mask does not follow the 0.25 mm GM border);
-                    # the GM pieces cut off by the edit are removed in :meth:`postprocess`
-                    state.add_layer(Layer(values=edit.to(torch.int16), offset=tuple(lo), target="healthy",
-                                          name="gm_eaten", only_on=self.table.ids("GM")))
+                if g_name not in labels_hosts[v]:
+                    labels_hosts[v].append(g_name)
+            params["edema_mm"] = round(ext, 1)
         state.add_layer(Layer(values=lesion.cpu(), offset=tuple(lo), name=self.anomaly_name))
         params["volume_vox"] = int((lesion > 0).sum())
         params["type"] = self.type
