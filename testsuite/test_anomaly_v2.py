@@ -186,4 +186,12 @@ def test_anomaly_overlap_metrics():
     tab = LabelTable(ALLEN_CSV)
     wm = mask_of(hl[0], tab.ids({"region": ["WM"]}))
     assert abs(tot["tissue_hit"]["WM"] - int((m & wm).sum()) / int(wm.sum())) < 1e-4
-    assert tot["n_components"] == ndi.label(m.numpy(), np.ones((3, 3, 3)))[1] >= 1
+    cc, n = ndi.label(m.numpy(), np.ones((3, 3, 3)))
+    sizes = np.bincount(cc.ravel())[1:]
+    assert tot["n_components"] + tot["n_small_components"] == n >= 1
+    assert tot["n_components"] == int((sizes >= 1).sum())
+    # same volumes read at 0.25 mm: components under 64 voxels (1 mm3) are counted apart
+    fine = anomaly_overlap(lab, hl, out["anomaly_groups"], (0.25,) * 3, ALLEN_CSV)["total"]
+    assert fine["n_components"] == int((sizes >= 64).sum())
+    assert fine["n_small_components"] == int((sizes < 64).sum())
+    assert abs(fine["small_mm3"] - sizes[sizes < 64].sum() / 64) < 1e-3

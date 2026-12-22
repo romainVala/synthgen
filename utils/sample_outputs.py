@@ -295,6 +295,7 @@ def metrics_row(info: Dict, pool_info: Dict, c_entry: Dict, tissue_names: Dict[i
     tot = (info.get("anomaly_overlap") or {}).get("total")
     if tot:
         row["anomaly_mm3"], row["anomaly_ncc"] = tot["volume_mm3"], tot["n_components"]
+        row["anomaly_ncc_small"] = tot.get("n_small_components", 0)
         for t, f in (tot.get("in_tissue") or {}).items():
             row[f"anom_in_{t}"] = f
         for t, f in (tot.get("tissue_hit") or {}).items():

@@ -51,12 +51,14 @@ def group_components(label: torch.Tensor, spacing: Sequence[float], groups: Sequ
 
 
 def anomaly_overlap(label: torch.Tensor, healthy: torch.Tensor, anomaly_groups: Sequence[Dict],
-                    spacing: Sequence[float], labels_csv: Optional[str], slab: int = 32) -> Dict[str, Dict]:
+                    spacing: Sequence[float], labels_csv: Optional[str], slab: int = 32,
+                    min_component_mm3: float = 1.0) -> Dict[str, Dict]:
     """Volumetry of the anomalies against the healthy tissues under them (tissueRegion of the table).
 
     For the union of all the anomaly labels (``total``) and for each anomaly subtype:
 
-    * ``volume_mm3`` and ``n_components`` (26-connected components of all its sub-labels together);
+    * ``volume_mm3``; ``n_components``: 26-connected components of all its sub-labels together of at
+      least ``min_component_mm3``, ``n_small_components``: the smaller ones (``small_mm3`` in all);
     * ``in_tissue``: share of the anomaly volume lying on each healthy tissue (deformed healthy volume);
     * ``tissue_hit``: for each tissue touched, share of its healthy volume covered by the anomaly.
     """
@@ -92,15 +94,18 @@ def anomaly_overlap(label: torch.Tensor, healthy: torch.Tensor, anomaly_groups: 
         mask = mask_of(lab, sorted(ids))
         n = int(mask.sum())
         if n == 0:
-            out[name] = {"volume_mm3": 0.0, "n_components": 0}
+            out[name] = {"volume_mm3": 0.0, "n_components": 0, "n_small_components": 0, "small_mm3": 0.0}
             continue
         cnt = torch.bincount(lut[hl[mask].long().clamp(min=0)], minlength=nreg).cpu()
         m = mask.cpu().numpy()
         idx = [np.nonzero(m.any(axis=tuple(j for j in range(3) if j != a)))[0] for a in range(3)]
         box = tuple(slice(int(i.min()), int(i.max()) + 1) for i in idx)
-        cc = components(m[box], vox)
+        from scipy import ndimage as ndi
+        sizes = np.bincount(ndi.label(m[box], structure=_ST26)[0].ravel())[1:] * vox
+        small = sizes < min_component_mm3
         out[name] = {
-            "volume_mm3": round(n * vox, 3), "n_components": cc["n"],
+            "volume_mm3": round(n * vox, 3), "n_components": int((~small).sum()),
+            "n_small_components": int(small.sum()), "small_mm3": round(float(sizes[small].sum()), 3),
             "in_tissue": {regions[i]: round(int(c) / n, 4) for i, c in enumerate(cnt) if c > 0},
             "tissue_hit": {regions[i]: round(int(c) / int(tissue_tot[i]), 5) for i, c in enumerate(cnt)
                            if c > 0 and tissue_tot[i] > 0},
