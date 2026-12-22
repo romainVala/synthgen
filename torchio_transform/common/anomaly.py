@@ -29,7 +29,7 @@ import torchio as tio
 
 from utils.tio_compat import TIO2, image_like
 
-from .deferred import DeferredState, Layer
+from .deferred import DeferredState, Layer, face_connect
 from .fields import default_device
 from .labels import LabelTable, near_contact
 from .warp import WarpGrid, field_stats, finalize, fixed_region_weight
@@ -122,6 +122,10 @@ class WorkState:
     def add_layer(self, layer: Layer, info=None):
         layer.offset = tuple(self.to_full(layer.offset))
         layer.scale = self.f
+        if self.f > 1 and not layer.soft:  # no crumbs at full resolution (see face_connect)
+            layer.values, n = face_connect(layer.values)
+            if n:
+                info = {**(info or {}), "face_connect_vox": n}
         self.s.add_layer(layer, info)
 
 

@@ -196,3 +196,38 @@ def test_healthy_edit_layer_does_not_overwrite_lesion():
     labels, healthy = st.flush()
     assert int((labels == 70).sum()) == 64 and int((healthy == 1).sum()) == 64
     assert int((labels == 1).sum()) == 0
+
+
+def test_work_layer_painted_without_crumbs():
+    """A work-grid layer (factor 4) whose voxels touch only by an edge or a corner is painted at full
+    resolution as one piece once face-connected; a separate lesion stays separate."""
+    from scipy import ndimage as ndi
+    from torchio_transform.common.anomaly import WorkState
+    from torchio_transform.common.deferred import face_connect
+    v = torch.zeros(10, 10, 10, dtype=torch.int16)
+    v[2:5, 2:5, 2:5] = 7          # blob
+    v[5, 5, 5] = 8                # corner contact with the blob
+    v[1, 5, 3] = 8                # edge contact with the blob
+    v[8, 2, 2] = 7                # separate lesion (2 voxels from the blob)
+    st = np.ones((3, 3, 3))
+    _, before = face_connect(v.clone(), max_iter=0)
+    assert before == 0 and ndi.label(v.numpy())[1] == 4 and ndi.label(v.numpy(), st)[1] == 2
+    fixed, added = face_connect(v.clone())
+    assert added == 3  # edge contact: 1 voxel, corner contact: 2
+    assert ndi.label(fixed.numpy())[1] == ndi.label(fixed.numpy(), st)[1] == 2
+    assert set(torch.unique(fixed).tolist()) == {0, 7, 8} and torch.equal(fixed[v != 0], v[v != 0])
+
+    def painted(add_with_workstate):
+        g = _grid((48, 48, 48), (0.25,) * 3, field_mm=2.0)
+        state = DeferredState(base=torch.ones(g.full_shape, dtype=torch.int16), grid=g)
+        layer = Layer(values=v.clone(), offset=(0, 0, 0))
+        if add_with_workstate:
+            WorkState(state, 4).add_layer(layer)
+        else:  # as before: scale set, no face connection
+            layer.offset, layer.scale = (2, 2, 2), 4
+            state.add_layer(layer)
+        out, _ = state.flush()
+        return ndi.label((out > 1).numpy(), st)[1]
+
+    assert painted(False) == 4    # corner and edge voxels painted as crumbs
+    assert painted(True) == 2

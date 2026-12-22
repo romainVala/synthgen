@@ -20,6 +20,7 @@ import math
 from dataclasses import dataclass, field as dc_field
 from typing import List, Optional, Sequence, Tuple
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -50,6 +51,70 @@ class Layer:
     #: values given on a coarser work grid: work voxel i sits at full voxel offset + i * scale;
     #: integer labels are then up-sampled smoothly (per label, linear) when painted
     scale: int = 1
+
+
+_FACES = [o for o in np.ndindex(3, 3, 3) if sum(abs(c - 1) for c in o) == 1]
+_EDGES = [o for o in np.ndindex(3, 3, 3) if sum(abs(c - 1) for c in o) == 2]
+
+
+def _shifted(a: np.ndarray, o) -> np.ndarray:
+    """``a`` read at offset ``o - 1`` (0 outside): out[x] = a[x + o - 1]."""
+    p = np.pad(a, 1)
+    return p[o[0]:o[0] + a.shape[0], o[1]:o[1] + a.shape[1], o[2]:o[2] + a.shape[2]]
+
+
+def face_connect(values: torch.Tensor, max_iter: int = 6) -> Tuple[torch.Tensor, int]:
+    """Make every 26-connected component of a work-grid layer 6-connected (face-connected).
+
+    A layer computed on a coarse work grid is painted at full resolution by a linear
+    up-sampling thresholded at 0.5: two work voxels touching only by an edge or a corner
+    are then painted as two separate pieces (a lone work voxel becomes a ~0.3 mm3 crumb at
+    0.25 mm). Background voxels bridging two face-components of the same 26-component are
+    added (value of a face neighbour), until the face- and 26-components agree.
+    Returns the new values and the number of voxels added.
+    """
+    from scipy import ndimage as ndi
+    v = values.cpu().numpy()
+    added = 0
+    for _ in range(max_iter):
+        m = v != 0
+        l6, n6 = ndi.label(m)
+        l26, n26 = ndi.label(m, structure=np.ones((3, 3, 3)))
+        if n6 == n26:
+            break
+        comp = np.zeros(n6 + 1, dtype=np.int64)  # 6-label -> 26-label
+        comp[l6[m]] = l26[m]
+        f6 = np.stack([_shifted(l6, o) for o in _FACES])
+        e6 = np.stack([_shifted(l6, o) for o in _EDGES])
+        big = np.iinfo(l6.dtype).max
+        fmax, fmin = f6.max(0), np.where(f6 > 0, f6, big).min(0)
+        emax, emin = e6.max(0), np.where(e6 > 0, e6, big).min(0)
+        same = lambda a, b: comp[np.where(a == big, 0, a)] == comp[b]
+        bg = ~m & (fmax > 0)
+        # an edge contact is bridged by one voxel face-touching both components; a corner contact
+        # first by one voxel face-touching one and edge-touching the other (then it is an edge contact)
+        two = bg & (fmin != fmax) & same(fmin, fmax)
+        e_other = np.where((emax > 0) & (emax != fmax), emax, np.where(emin != fmax, emin, 0))
+        one = bg & ~two & (e_other > 0) & (e_other != big) & same(e_other, fmax)
+        new = np.zeros_like(m)
+        done = set()
+        for cand, a, b in ((two, fmin, fmax), (one, e_other, fmax)):
+            idx = np.flatnonzero(cand)
+            if not len(idx):
+                continue
+            pa, pb = a.ravel()[idx], b.ravel()[idx]
+            key = np.minimum(pa, pb).astype(np.int64) * (n6 + 1) + np.maximum(pa, pb)
+            _, first = np.unique(key, return_index=True)  # one bridging voxel per pair of components
+            for i, k in zip(idx[first], key[first]):
+                if int(k) not in done:
+                    done.add(int(k))
+                    new.flat[i] = True
+        if not new.any():
+            break
+        fv = np.stack([_shifted(v, o) for o in _FACES]).max(0)
+        v = np.where(new, fv, v)
+        added += int(new.sum())
+    return torch.from_numpy(v).to(values.dtype), added
 
 
 @dataclass
