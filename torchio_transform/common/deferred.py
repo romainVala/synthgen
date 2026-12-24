@@ -50,6 +50,12 @@ class Layer:
     #: values given on a coarser work grid: work voxel i sits at full voxel offset + i * scale;
     #: integer labels are then up-sampled smoothly (per label, linear) when painted
     scale: int = 1
+    #: optional level of the layer, > 0 inside: a function of continuous coordinates in the grid of
+    #: ``values`` (3, ...) -> (...), evaluated at every full-resolution voxel (exact zero level of
+    #: the shape), or a map on the grid of ``values`` (up-sampled linearly). The painted extent is
+    #: then where the level is > 0 (instead of the up-sampled mask > 0.5); the labels still come
+    #: from ``values`` (per-label linear interpolation, argmax).
+    level: Optional[object] = None
 
 
 @dataclass
@@ -138,10 +144,17 @@ class DeferredState:
                 better = pv > best_p
                 best_p = torch.where(better, pv, best_p)
                 new = torch.where(better, torch.full_like(new, v), new)
-            # painted where the lesion as a whole (all labels) covers more than half
-            tot = F.grid_sample((vals != 0).float()[None, None], g, mode="bilinear", padding_mode="zeros",
-                                align_corners=True)[0, 0]
-            paint = tot > 0.5
+            if layer.level is not None:  # painted where the level is > 0
+                if callable(layer.level):
+                    lev = layer.level(local)
+                else:
+                    lev = F.grid_sample(layer.level.to(dev).float()[None, None], g, mode="bilinear",
+                                        padding_mode="border", align_corners=True)[0, 0]
+                paint = (lev > 0) & (new != 0)
+            else:  # painted where the lesion as a whole (all labels) covers more than half
+                tot = F.grid_sample((vals != 0).float()[None, None], g, mode="bilinear", padding_mode="zeros",
+                                    align_corners=True)[0, 0]
+                paint = tot > 0.5
         else:
             new = F.grid_sample(vals[None, None].float(), g, mode="nearest", padding_mode="zeros",
                                 align_corners=True)[0, 0].round().to(out.dtype)

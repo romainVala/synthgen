@@ -27,7 +27,8 @@ import torch
 from ..common.anomaly import AnomalyTransform, dispatch_generate, preset_init, draw_int, draw_range
 from ..common.deferred import Layer
 from ..common.fields import distance_to_capped, gaussian_blur, mm_to_vox
-from ..common.shapes import _rand, _warp_crop, draw_shape, ellipsoid_level, random_rotation_matrix
+from ..common.shapes import (_rand, _warp_crop, draw_shape, ellipsoid_level, grid_points, random_rotation_matrix,
+                             warped_ellipsoid_fn)
 from ..common.fields import gaussian_random_field
 
 MS_GROUPS = {
@@ -160,31 +161,46 @@ class MSLesions(AnomalyTransform):
                     nrm = torch.randn(3, generator=gen)
                 a = draw_range(self.dawson_aspect, gen)
                 radii = (R * a ** (2 / 3), R / a ** (1 / 3), R / a ** (1 / 3))  # same volume as the sphere R
-                level = ellipsoid_level(cshape, c_loc, radii, spacing, frame_from_axis(nrm, gen), dev)
+                rot = frame_from_axis(nrm, gen)
+                level = ellipsoid_level(cshape, c_loc, radii, spacing, rot, dev)
                 disp = gaussian_random_field(cshape, mm_to_vox(max(R / 2, 1.0), spacing), n_channels=3,
                                              device=dev, generator=gen)[0]
-                level = _warp_crop(level, disp * 0.2 * R / torch.tensor(spacing, device=dev).view(3, 1, 1, 1))
+                disp = disp * 0.2 * R / torch.tensor(spacing, device=dev).view(3, 1, 1, 1)
+                if self.paint_level:
+                    level_fn = warped_ellipsoid_fn(c_loc, radii, spacing, rot, disp)
+                    level = level_fn(grid_points(cshape, dev))
+                else:
+                    level = _warp_crop(level, disp)
                 info.update({"shape": "dawson", "aspect": round(a, 2)})
             else:
-                level, sinfo = draw_shape(self.shape_modes, cshape, c_loc, R, spacing, gen=gen, device=dev,
-                                          **self.shape_kwargs)
+                res = draw_shape(self.shape_modes, cshape, c_loc, R, spacing, gen=gen, device=dev,
+                                 exact=self.paint_level, **self.shape_kwargs)
+                level, sinfo = res[:2]
+                level_fn = res[2] if self.paint_level else None
                 info["shape"] = sinfo["shape"]
             _, healthy = state.view(box)
             healthy = healthy.to(dev)
             if site in ("juxtacortical", "cortical"):
-                allowed = T.mask(healthy, ["WM", "GM"])
+                allowed_spec = ["WM", "GM"]
             elif site == "infratentorial":
-                allowed = T.mask(healthy, ["WM", "Cereb"])
+                allowed_spec = ["WM", "Cereb"]
             elif site == "random":
-                allowed = T.mask(healthy, RANDOM_TISSUES)
+                allowed_spec = RANDOM_TISSUES
             else:
-                allowed = T.mask(healthy, "WM")
+                allowed_spec = "WM"
+            allowed = T.mask(healthy, allowed_spec)
             m = (level > 0) & allowed
             if not m.any():
                 m[tuple(c_loc)] = bool(allowed[tuple(c_loc)])
             vals = torch.zeros(cshape, dtype=torch.int16, device=dev)
-            vals[m] = self.lesion_v
-            state.add_layer(Layer(values=vals.cpu(), offset=tuple(lo), name=f"ms_{i}"))
+            if self.paint_level:  # extent = exact zero level at full resolution, tissues at full resolution
+                vals[level * R > -max(spacing)] = self.lesion_v  # labels also just around (argmax support)
+                vals[tuple(c_loc)] = self.lesion_v
+                state.add_layer(Layer(values=vals.cpu(), offset=tuple(lo), name=f"ms_{i}", level=level_fn,
+                                      only_on=T.ids(allowed_spec)))
+            else:
+                vals[m] = self.lesion_v
+                state.add_layer(Layer(values=vals.cpu(), offset=tuple(lo), name=f"ms_{i}"))
             for g_name in HOST_GROUPS:
                 if (m & T.mask(healthy, g_name)).any():
                     hosts.add(g_name)

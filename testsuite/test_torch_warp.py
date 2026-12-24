@@ -196,3 +196,27 @@ def test_healthy_edit_layer_does_not_overwrite_lesion():
     labels, healthy = st.flush()
     assert int((labels == 70).sum()) == 64 and int((healthy == 1).sum()) == 64
     assert int((labels == 1).sum()) == 0
+
+
+@pytest.mark.parametrize("radius", [0.5, 1.0, 2.0])
+def test_exact_level_paints_the_true_volume(radius):
+    """A sphere computed on a 1 mm work grid and painted at 0.25 mm from its exact level has the
+    volume of the sphere (the up-sampled binary mask loses ~40 % at R = 1 mm on average)."""
+    import math
+    from torchio_transform.common.anomaly import WorkState
+    from torchio_transform.common.shapes import ellipsoid_level, warped_ellipsoid_fn
+    n = 12
+    c = (5.3, 5.6, 5.45)
+    vols = {}
+    for mode in ("exact",):
+        lev = ellipsoid_level((n,) * 3, c, (radius,) * 3, (1.0,) * 3, device=DEV)
+        vals = (lev > 0).to(torch.int16) * 5
+        vals[5, 6, 5] = 5
+        g = _grid((4 * n,) * 3, (0.25,) * 3, field_mm=2.0)
+        state = DeferredState(base=torch.ones(g.full_shape, dtype=torch.int16), grid=g)
+        fn = warped_ellipsoid_fn(c, (radius,) * 3, (1.0,) * 3, None)
+        WorkState(state, 4).add_layer(Layer(values=vals, offset=(0, 0, 0), level=fn))
+        out, _ = state.flush()
+        vols[mode] = float((out == 5).sum()) / 64
+    ref = 4 / 3 * math.pi * radius ** 3
+    assert abs(vols["exact"] - ref) / ref < 0.05

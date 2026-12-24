@@ -195,3 +195,28 @@ def test_anomaly_overlap_metrics():
     assert fine["n_components"] == int((sizes >= 64).sum())
     assert fine["n_small_components"] == int((sizes < 64).sum())
     assert abs(fine["small_mm3"] - sizes[sizes < 64].sum() / 64) < 1e-3
+
+
+@pytest.mark.parametrize("make", [lambda: PushingAnomaly(type="glioblastoma", work_spacing_mm=2.0, paint_level=True,
+                                                         labels_csv=ALLEN_CSV),
+                                  lambda: PushingAnomaly(type="cystic_nodule", work_spacing_mm=2.0, paint_level=True,
+                                                         labels_csv=ALLEN_CSV),
+                                  lambda: MSLesions(type="classic", work_spacing_mm=2.0, paint_level=True,
+                                                    labels_csv=ALLEN_CSV)])
+def test_paint_level_keeps_the_rules(make):
+    """Painting from the exact level: same draws (same anomaly labels), healthy volume unchanged by
+    the painting, lesion only on the allowed tissues, replay exact."""
+    from torchio_transform.common.labels import mask_of
+    t = make()
+    subject = tio.Subject(label=tio.LabelMap(ALLEN_1MM))
+    out = t.apply_to_subject(subject, 5)
+    lab, hl = out["label"].data, out["__label_without_lesion"].data
+    ids = sorted({int(v) for g in out["anomaly_groups"] for v in g["labels"]})
+    m = mask_of(lab[0], ids)
+    assert m.any()
+    assert torch.equal(lab[0][~m], hl[0][~m])                 # outside the lesion: the healthy volume
+    assert not mask_of(hl[0], ids).any()
+    again = make().apply_to_subject(tio.Subject(label=tio.LabelMap(ALLEN_1MM)), 5)
+    assert torch.equal(again["label"].data, lab)
+    if isinstance(t, MSLesions):  # no lesion on the CSF / outside the brain tissues
+        assert not mask_of(hl[0], t.table.ids(["CSF", "Ventricles"]))[m].any()

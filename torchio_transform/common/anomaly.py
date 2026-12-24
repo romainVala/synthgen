@@ -57,7 +57,8 @@ def bernoulli(p: float, gen: torch.Generator) -> bool:
 
 
 BASE_KWARGS = ("labels_csv", "groups", "groups_file", "label_key", "field_spacing_mm", "flush_interpolation",
-               "seed", "fixed", "dura_contact_mm", "p", "copy", "include", "exclude")
+               "seed", "fixed", "dura_contact_mm", "p", "copy", "include", "exclude", "work_spacing_mm",
+               "paint_level")
 
 
 def preset_init(obj, cls, type, kwargs) -> bool:
@@ -141,6 +142,10 @@ class AnomalyTransform(tio.Transform):
     work_spacing_mm : resolution at which the anomalies are computed (shapes, distances,
         edema growth) when the labels are finer (0.25 mm); the result is painted smoothly at
         full resolution, the healthy tissue is interpolated once at full resolution.
+    paint_level : the transforms that support it give each layer its continuous level (shape
+        level, edema distance...): the extent painted at full resolution is the zero level of the
+        up-sampled level, and the tissue restriction is applied on the full-resolution healthy
+        labels (instead of up-sampling the binary mask of the work grid).
     """
 
     def __init__(
@@ -155,6 +160,7 @@ class AnomalyTransform(tio.Transform):
         fixed: Sequence = ("background", "Head", "Skull"),
         dura_contact_mm: float = 5.0,
         work_spacing_mm: float = 1.0,
+        paint_level: bool = False,
         **kwargs,
     ):
         if "device" in kwargs:
@@ -170,6 +176,7 @@ class AnomalyTransform(tio.Transform):
         self.fixed = list(fixed)
         self.dura_contact_mm = dura_contact_mm
         self.work_spacing_mm = work_spacing_mm
+        self.paint_level = paint_level
 
     @property
     def device(self) -> torch.device:

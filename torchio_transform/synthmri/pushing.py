@@ -35,6 +35,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence
 
 import torch
+import torch.nn.functional as F
 
 from ..common.anomaly import AnomalyTransform, bernoulli, draw_int, draw_range
 from ..common.deferred import Layer
@@ -230,7 +231,8 @@ class PushingAnomaly(AnomalyTransform):
                                                 if k in ("labels_csv", "groups", "groups_file", "label_key",
                                                          "field_spacing_mm", "flush_interpolation", "seed",
                                                          "fixed", "dura_contact_mm", "p", "copy",
-                                                         "include", "exclude")})
+                                                         "include", "exclude", "work_spacing_mm",
+                                                         "paint_level")})
             return
         if type not in TYPE_PRESETS:
             raise ValueError(f"PushingAnomaly: unknown type {type!r}, expected one of {list(TYPE_PRESETS)} or 'all'")
@@ -407,6 +409,30 @@ class PushingAnomaly(AnomalyTransform):
                        "radius_mm": round(R, 1)})
         return self._build(state, lab, spacing, gen, params, groups, center, R)
 
+    def _level_layer(self, lesion, fns, R, edema_phi, nodule, brain_spec, speeds, lo, spacing) -> Layer:
+        """Layer painted from its level (mm, > 0 inside), evaluated at every full-resolution voxel:
+        core = union of the exact shape levels (x R) and of the mural nodule ball, edema = extent -
+        geodesic distance (interpolated from the work grid). Kept within one work voxel of the binary
+        lesion (what the binary steps removed stays removed); tissues restricted on the
+        full-resolution healthy labels."""
+        from ..common.shapes import sample_at
+        near = F.max_pool3d((lesion != 0).float()[None, None], 3, 1, 1)[0, 0]
+        sp = torch.tensor([float(v) for v in spacing])
+
+        def fn(p):
+            phi = torch.stack([f(p) for f in fns]).amax(0) * R
+            if nodule is not None:
+                cn, rn = nodule
+                c = torch.tensor(cn, device=p.device, dtype=p.dtype).view(3, *([1] * (p.dim() - 1)))
+                d = ((p - c) * sp.to(p.device).view_as(c)).norm(dim=0)
+                phi = torch.maximum(phi, rn - d)
+            if edema_phi is not None:
+                phi = torch.maximum(phi, sample_at(edema_phi, p))
+            return torch.where(sample_at(near, p) > 0.5, phi, torch.full_like(phi, -1.0))
+
+        ids = set(self.table.ids(brain_spec)) | {i for g in speeds for i in self.table.ids(g)}
+        return Layer(values=lesion.cpu(), offset=tuple(lo), name=self.anomaly_name, level=fn, only_on=sorted(ids))
+
     def _build(self, state, lab, spacing, gen, params, groups, center, R):
         dev = self.device
 
@@ -425,7 +451,10 @@ class PushingAnomaly(AnomalyTransform):
         box = tuple(slice(l, h) for l, h in zip(lo, hi))
         cshape = tuple(b.stop - b.start for b in box)
         c_loc = [c - l for c, l in zip(center, lo)]
-        level, sinfo = draw_shape(self.shape_modes, cshape, c_loc, R, spacing, gen=gen, device=dev, **self.shape_kwargs)
+        ex = bool(self.paint_level)
+        res = draw_shape(self.shape_modes, cshape, c_loc, R, spacing, gen=gen, device=dev, exact=ex, **self.shape_kwargs)
+        level, sinfo = res[:2]
+        fns = [res[2]] if ex else []
         params["shape"] = sinfo
         # satellite foci (multi-focal tumour): smaller shapes around the main one
         nf = draw_int(self.n_foci, gen)
@@ -436,13 +465,16 @@ class PushingAnomaly(AnomalyTransform):
             u = u / u.norm()
             dist = R * draw_range((0.6, 1.1), gen)
             c_k = [c + float(ui) * dist / sp for c, ui, sp in zip(c_loc, u, spacing)]
-            lk, _ = draw_shape(self.shape_modes, cshape, c_k, r, spacing, gen=gen, device=dev, **self.shape_kwargs)
-            level = torch.maximum(level, lk)
+            res = draw_shape(self.shape_modes, cshape, c_k, r, spacing, gen=gen, device=dev, exact=ex, **self.shape_kwargs)
+            level = torch.maximum(level, res[0])
+            fns += [res[2]] if ex else []
             sat.append(round(r, 1))
         for (c_x, rel) in extra_centres:  # butterfly: corpus callosum + other hemisphere
             ck = [c - l for c, l in zip(c_x, lo)]
-            lk, _ = draw_shape(self.shape_modes, cshape, ck, rel * R, spacing, gen=gen, device=dev, **self.shape_kwargs)
-            level = torch.maximum(level, lk)
+            res = draw_shape(self.shape_modes, cshape, ck, rel * R, spacing, gen=gen, device=dev, exact=ex,
+                             **self.shape_kwargs)
+            level = torch.maximum(level, res[0])
+            fns += [res[2]] if ex else []
         params["n_foci"] = nf
         if sat:
             params["satellite_radii_mm"] = sat
@@ -487,6 +519,7 @@ class PushingAnomaly(AnomalyTransform):
 
         solid = bernoulli(self.solid_proba, gen)
         cystic = self.cyst_v is not None and bernoulli(self.cystic_nodule_proba, gen)
+        nodule = None
         params.update({"solid": solid, "cystic_nodule": cystic})
         if solid:  # homogeneous enhancement of the whole core
             lesion[core] = self.ring_v
@@ -499,6 +532,7 @@ class PushingAnomaly(AnomalyTransform):
             ax = [(torch.arange(n_, device=dev, dtype=torch.float32) - c) * sp for n_, c, sp in zip(cshape, cn, spacing)]
             zz, yy, xx = torch.meshgrid(*ax, indexing="ij")
             nod = ((zz ** 2 + yy ** 2 + xx ** 2) <= rn ** 2) & brain
+            nodule = (cn, rn)
             lesion[nod] = self.ring_v
             core = core | nod
             params["nodule_mm"] = round(rn, 1)
@@ -543,6 +577,7 @@ class PushingAnomaly(AnomalyTransform):
         # ---- edema, extent scaled by the tissue speed of the (deformed) host
         site = params.get("site", str(self.target))
         labels_hosts: Dict[int, List[str]] = {int(v): [site] for v in lesion.unique().tolist() if v != 0}
+        edema_phi, speeds_used, brain_spec = None, {}, self.paint_on
         if bernoulli(self.edema_proba, gen):
             if self.edema_rel is not None:
                 ext = min(draw_range(self.edema_rel, gen) * R, self._hi(self.edema_mm))
@@ -562,6 +597,10 @@ class PushingAnomaly(AnomalyTransform):
             gd = geodesic_distance(core, spd, spacing, max_mm=ext * 1.5)
             edema = (~core) & (speed > 0) & (gd < ext * mod)
             edema = connected_to(edema, core)
+            # extent - geodesic distance (mm); one voxel below 0 outside the edema tissues (the tissues
+            # are then restricted on the full-resolution labels)
+            edema_phi = torch.where(speed > 0, (ext * mod - gd).clamp(min=-ext), torch.full_like(gd, -min(spacing)))
+            speeds_used = speeds
             for g_name, e_name in self.edema_labels.items():
                 m = edema & self.table.mask(healthy, g_name)
                 if not m.any():
@@ -572,7 +611,10 @@ class PushingAnomaly(AnomalyTransform):
                 if g_name not in labels_hosts[v]:
                     labels_hosts[v].append(g_name)
             params["edema_mm"] = round(ext, 1)
-        state.add_layer(Layer(values=lesion.cpu(), offset=tuple(lo), name=self.anomaly_name))
+        if self.paint_level:
+            state.add_layer(self._level_layer(lesion, fns, R, edema_phi, nodule, brain_spec, speeds_used, lo, spacing))
+        else:
+            state.add_layer(Layer(values=lesion.cpu(), offset=tuple(lo), name=self.anomaly_name))
         params["volume_vox"] = int((lesion > 0).sum())
         params["type"] = self.type
         groups.append({"type": self.anomaly_name, "subtype": self.type,
