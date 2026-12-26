@@ -1,0 +1,35 @@
+class	index	index_Allen
+background	0	
+CSF	1	
+WM	2	
+Cereb_nu	3	13
+Head	4	31
+GM	5	18
+Cereb	6	3
+Thal	7	12
+Caud	8	6
+Put	9	7
+ACC	10	8
+Claus	11	9
+Stri	12	10
+Pal	13	11
+RU	14	
+SN	15	
+STN	16	
+Hippo	17	4
+Amyg	18	5
+Skull	19	30
+Lesion	20	
+colliculus	17	17
+Lesion_MS_WM	19	19
+Lesion_MS_GM	20	20
+Lesion_MS_Striatum	21	21
+Lesion_MS_Thal	22	22
+Lesion_MS_MTL	23	23
+Lesion_Tumor	24	24
+Tumor_Edema_WM	25	25
+Tumor_Edema_GM	26	26
+Tumor_Edema_Cereb	27	27
+Tumor_Edema_Thal	28	28
+Tumor_Edema_Stria	29	29
+Lesion_Stroke	32	32

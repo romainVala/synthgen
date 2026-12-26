@@ -1,0 +1,87 @@
+target	side	atlas	class
+AMY	L	*	L_Amyg
+AMY	R	*	R_Amyg
+BF	*	*	basal forebrain
+BN	*	*	striatum
+CgG	L	*	L_limbic
+CgG	R	*	R_limbic
+Cla	*	*	claustrum
+ETH	*	*	epithalamus
+EXA	*	*	basal forebrain
+FV	*	*	ventricle
+FWM	*	*	forebrain
+FroL	L	*	L_frontal
+FroL	R	*	R_frontal
+GP	*	*	pallidus
+HTH	*	*	hypothalamus
+HV	*	*	ventricle
+HiF	L	*	L_hippo
+HiF	R	*	R_hippo
+InL	L	*	L_insular
+InL	R	*	R_insular
+M	*	*	midbrain
+MV	*	*	ventricle
+Mo	*	*	medulla
+OccL	L	*	L_occipital
+OccL	R	*	R_occipital
+PHG	L	*	L_limbic
+PHG	R	*	R_limbic
+ParL	L	*	L_parietal
+ParL	R	*	R_parietal
+Pn	*	*	pons
+SCG	L	*	L_limbic
+SCG	R	*	R_limbic
+SubTH	*	*	subthalamus
+THM	*	*	thalamus
+TemL	L	*	L_temporal
+TemL	R	*	R_temporal
+VTH	*	*	ventral thalamus
+icp	*	*	cerebellar WM
+label:L_white_matter_of_hindbrain	L	*	hindbrain WM
+label:R_white_matter_of_hindbrain	R	*	hindbrain WM
+label:background	M	*	background
+mcp	*	*	cerebellar WM
+ASFV	*	AssN	ventricle
+BDura	*	AssN	Dura
+BVes	*	AssN	vascular
+CB	*	AssN	cerebellar nuclei
+CVert	*	AssN	Skull
+CrMu	*	AssN	Head
+Ear	*	AssN	Skull
+Fat	*	AssN	Head
+HSS	*	AssN	cerebellar cortex
+HVes	*	AssN	Head
+Nose	*	AssN	Skull
+Orb	*	AssN	Head
+SalG	*	AssN	Head
+SkinH	*	AssN	Head
+Skull	*	AssN	Skull
+SubcF	*	AssN	Head
+label:L_BodyOther	L	AssN	Head
+label:L_CSF	L	AssN	CSF
+label:L_CSF_head	L	AssN	Head
+label:L_Dura_head	L	AssN	Head
+label:L_WM_head	L	AssN	Head
+label:L_central_operculum	L	AssN	L_insular
+label:R_BodyOther	R	AssN	Head
+label:R_CSF	R	AssN	CSF
+label:R_CSF_head	R	AssN	Head
+label:R_Dura_head	R	AssN	Head
+label:R_WM_head	R	AssN	Head
+label:R_central_operculum	R	AssN	R_insular
+on	*	AssN	Head
+AON	L	Allen	L_frontal
+AON	R	Allen	R_frontal
+CB	*	Allen	cerebellar cortex
+CSF	*	Allen	CSF
+CbDN	*	Allen	cerebellar nuclei
+IsCPH	L	Allen	L_limbic
+IsCPH	R	Allen	R_limbic
+LI	L	Allen	L_insular
+LI	R	Allen	R_insular
+Men	*	Allen	Dura
+OB	*	Allen	WM
+PACx	L	Allen	L_insular
+PACx	R	Allen	R_insular
+Pir	L	Allen	L_limbic
+Pir	R	Allen	R_limbic

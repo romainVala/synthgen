@@ -1,0 +1,11 @@
+class	index	index_Allen
+background	0	
+CSF	1	
+WM	2	
+Cereb	3	
+Head	4	
+GM	5	4
+Thal	6	
+deep_nuclei	7	5
+Skull	8	
+Lesion	9	

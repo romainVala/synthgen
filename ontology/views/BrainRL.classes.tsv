@@ -1,0 +1,8 @@
+class	index
+background	0
+Head_Right	1
+Head_Left	2
+Brain_Right	3
+Brain_Left	4
+Cereb_Right	5
+Cereb_Left	6

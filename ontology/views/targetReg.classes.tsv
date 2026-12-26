@@ -1,0 +1,11 @@
+class	index
+background	0
+GM	1
+Thal	2
+deep_nuclei	3
+WM	4
+Cereb	5
+CSF	6
+Skull	7
+Head	8
+Lesion	9

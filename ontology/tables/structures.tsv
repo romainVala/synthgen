@@ -1,0 +1,270 @@
+acronym	id	name	parent	source	uberon	color
+Br	ALLEN:10155	brain	Head	Allen	UBERON:0000955	E0E0E0
+F	ALLEN:10156	forebrain (prosencephalon)	Br	Allen	UBERON:0001890	EBD6D0
+FGM	ALLEN:10157	gray matter of forebrain	F	Allen	UBERON:0019264	EBD6D0
+Tel	ALLEN:10158	telencephalon	FGM	Allen	UBERON:0001893	EBD6D0
+Cx	ALLEN:10159	cerebral cortex	Tel	Allen	UBERON:0000956	E9CCC2
+PACx	ALLEN:10313	periallocortex	Cx	Allen	UBERON:0014736	DCD0C6
+PPCx	ALLEN:10327	peripaleocortex	PACx	Allen		CBB7A8
+FI	ALLEN:10329	frontal agranular insular cortex (area FI)	PPCx	Allen		C1A68F
+TI	ALLEN:10330	temporal agranular insular cortex (area TI)	PPCx	Allen		B5967F
+ACx	ALLEN:10292	allocortex	Cx	Allen	UBERON:0014734	D1CEE2
+PalCx	ALLEN:10306	paleocortex (semicortex)	ACx	Allen	UBERON:0014735	BFB5D5
+OB	ALLEN:10307	olfactory bulb	PalCx	Allen	UBERON:0002264	D1CEE2
+AON	ALLEN:10308	anterior olfactory nucleus	PalCx	Allen	UBERON:0002266	AA9DC6
+Pir	ALLEN:10311	piriform cortex	PalCx	Allen	UBERON:0004725	AA9DC6
+CN	ALLEN:10331	cerebral nuclei	Tel	Allen	UBERON:8440012	D7E9C3
+AMY	ALLEN:10361	amygdaloid complex	CN	Allen	UBERON:0001876	C9E2B1
+AAA	ALLEN:10362	anterior amygdaloid area	AMY	Allen	UBERON:0002890	C0DD9D
+CEN	ALLEN:10363	central nuclear group	AMY	Allen	UBERON:0002883	AFD58A
+CMN	ALLEN:10372	corticomedial nuclear group	AMY	Allen	UBERON:0006108	A6D17A
+Co	ALLEN:10373	cortical amygdaloid nuclei	CMN	Allen	UBERON:0002891	9CCC66
+CoA	ALLEN:10374	anterior cortical nucleus	Co	Allen		89BA46
+CoP	ALLEN:10375	posterior cortical nucleus	Co	Allen		92C851
+Me	ALLEN:10376	medial nucleus	CMN	Allen		9CCC66
+AHA	ALLEN:10377	amygdalohippocampal area	CMN	Allen	UBERON:0034673	89BA46
+BLN	ALLEN:10366	basolateral nuclear group	AMY	Allen	UBERON:0006107	A6D17A
+La	ALLEN:10367	lateral nucleus	BLN	Allen	UBERON:0002886	A6D17A
+BL	ALLEN:10368	basolateral nucleus (basal nucleus)	BLN	Allen		89BA46
+BM	ALLEN:10369	basomedial nucleus (accessory basal nucleus)	BLN	Allen	UBERON:0002885	9CCC66
+EXA	ALLEN:10383	extended amygdala	CN	Allen		C7E4CA
+BNST	ALLEN:10384	bed nucleus of stria terminalis	EXA	Allen	UBERON:0001880	A9D7AE
+BN	ALLEN:10332	basal nuclei (basal ganglia)	CN	Allen	UBERON:0002420	E2EACA
+STR	ALLEN:10333	striatum	BN	Allen	UBERON:0002435	C1CEA7
+Ca	ALLEN:10334	caudate nucleus	STR	Allen	UBERON:0001873	99A677
+CaH	ALLEN:10335	head of caudate	Ca	Allen	UBERON:0002626	91A06E
+CaB	ALLEN:10336	body of caudate	Ca	Allen	UBERON:0002630	99A677
+CaT	ALLEN:10337	tail of caudate	Ca	Allen	UBERON:0002628	91A06E
+Pu	ALLEN:10338	putamen	STR	Allen	UBERON:0001874	A8B485
+PuPV	ALLEN:146034754	posteroventral putamen	Pu	Allen		A8B485
+NAC	ALLEN:10339	nucleus accumbens	STR	Allen	UBERON:0001882	91A06E
+GP	ALLEN:10342	globus pallidus	BN	Allen	UBERON:0001875	D7E0BF
+GPe	ALLEN:10343	external segment of globus pallidus	GP	Allen		D7E0BF
+GPi	ALLEN:10344	internal segment of globus pallidus	GP	Allen	UBERON:0002477	D0D9B2
+Cla	ALLEN:10346	claustrum	CN	Allen	UBERON:0002023	AADBCE
+BF	ALLEN:10349	basal forebrain	CN	Allen	UBERON:0002743	DDDDAF
+SEP	ALLEN:10350	septal nuclei	BF	Allen	UBERON:0002663	CACA92
+Die	ALLEN:10389	diencephalon	FGM	Allen	UBERON:0001894	E4CCE3
+THM	ALLEN:10390	thalamus	Die	Allen	UBERON:0001897	E4CCE3
+DTH	ALLEN:10391	dorsal thalamus	THM	Allen	UBERON:0004703	CC9FC9
+ANC	ALLEN:10392	anterior nuclear complex of thalamus	DTH	Allen	UBERON:0002788	BF89BC
+LD	ALLEN:10396	lateral dorsal nucleus of thalamus	ANC	Allen	UBERON:0002984	B67BB4
+MNC	ALLEN:10397	medial nuclear complex of thalamus	DTH	Allen		B67BB4
+MD	ALLEN:10398	mediodorsal nucleus of thalamus	MNC	Allen	UBERON:0002739	B067A9
+Re	ALLEN:10403	reuniens nucleus (medioventral nucleus) of thalamus	MNC	Allen	UBERON:0001921	95498A
+LNC	ALLEN:10406	lateral nuclear complex of thalamus	DTH	Allen		B67BB4
+DLN	ALLEN:10407	dorsal group of lateral nucleus	LNC	Allen		B67BB4
+LP	ALLEN:10408	lateral posterior nucleus of thalamus	DLN	Allen	UBERON:0002983	B067A9
+Pul	ALLEN:10409	pulvinar of thalamus	DLN	Allen	UBERON:0002981	B067A9
+VLN	ALLEN:10416	ventral group of lateral nucleus	LNC	Allen		A554A0
+VA	ALLEN:10417	ventral anterior nucleus of thalamus	VLN	Allen	UBERON:0002637	A554A0
+VL	ALLEN:10420	ventral lateral nucleus of thalamus	VLN	Allen	UBERON:0001925	B067A9
+VPT	ALLEN:10423	ventral posterior nucleus of thalamus	VLN	Allen	UBERON:0002596	9E4C94
+VPL	ALLEN:10424	ventral posterior lateral nucleus	VPT	Allen	UBERON:0002942	9E4C94
+VPM	ALLEN:10425	ventral posterior medial nucleus	VPT	Allen	UBERON:0002945	9E4C94
+PoN	ALLEN:10428	posterior nuclear complex of thalamus	DTH	Allen	UBERON:0002709	BF89BC
+LG	ALLEN:10429	lateral geniculate nucleus	PoN	Allen	UBERON:0001926	8C4685
+DLG	ALLEN:10430	dorsal lateral geniculate nucleus	LG	Allen	UBERON:0002479	8C4685
+MG	ALLEN:10434	medial geniculate nuclei	PoN	Allen	UBERON:0001927	B67BB4
+ILN	ALLEN:10442	intralaminar nuclear complex	DTH	Allen	UBERON:0002733	BF89BC
+PILN	ALLEN:10448	posterior group of intralaminar nuclei	ILN	Allen	UBERON:0019295	B67BB4
+CM	ALLEN:10449	centromedian nucleus of thalamus	PILN	Allen	UBERON:0002972	B67BB4
+Pf	ALLEN:10450	parafascicular nucleus of thalamus	PILN	Allen	UBERON:0001922	B067A9
+MiN	ALLEN:13045	midline nuclear complex	DTH	Allen		A554A0
+ETH	ALLEN:10451	epithalamus	THM	Allen	UBERON:0001899	CC9FC9
+HN	ALLEN:10452	habenular nuclei	ETH	Allen	UBERON:0008993	B67BB4
+Pin	ALLEN:10460	pineal body	ETH	Allen	UBERON:0001905	773671
+VTH	ALLEN:10461	ventral thalamus	THM	Allen	UBERON:0001900	BF89BC
+ZI	ALLEN:10463	zona incerta	VTH	Allen	UBERON:0001907	B067A9
+SubTH	ALLEN:10465	subthalamus	Die	Allen		DDD2E6
+STH	ALLEN:10466	subthalamic nucleus	SubTH	Allen	UBERON:0001906	B799C4
+HTH	ALLEN:10467	hypothalamus	Die	Allen	UBERON:0001898	E4C9D9
+HTHpo	ALLEN:10468	preoptic region of HTH	HTH	Allen		DBABC8
+HTHso	ALLEN:10473	supraoptic region of HTH	HTH	Allen		CF97B9
+HTHtub	ALLEN:10483	tuberal region of HTH	HTH	Allen		DBABC8
+HTHma	ALLEN:10495	mammillary region of HTH	HTH	Allen		C484A9
+Pit	ALLEN:10505	pituitary body	HTH	Allen	UBERON:0000007	775F5F
+FWM	ALLEN:10557	white matter of forebrain	F	Allen	UBERON:0019261	F2F1F0
+FCFT	ALLEN:10558	forebrain commissural fiber tracts	FWM	Allen		F2F1F0
+ac	ALLEN:10559	anterior commissure	FCFT	Allen	UBERON:0000935	F2F1F0
+cc	ALLEN:10561	corpus callosum	FCFT	Allen	UBERON:0002336	F2F1F0
+FIFT	ALLEN:10568	forebrain ipsilateral fiber tracts	FWM	Allen	UBERON:0022247	F2F1F0
+fx	ALLEN:10576	fornix	FIFT	Allen	UBERON:0000052	F2F1F0
+mtt	ALLEN:10586	mammillothalamic tract	FIFT	Allen	UBERON:0006696	F2F1F0
+olt	ALLEN:12073	olfactory tract	FIFT	Allen	UBERON:0002265	F2F1F0
+on	ALLEN:15544	optic nerve	FIFT	Allen	UBERON:0000941	F2F1F0
+or	ALLEN:266441621	optic radiation	FIFT	Allen	UBERON:0022264	F2F1F0
+ot	ALLEN:10589	optic tract	FIFT	Allen	UBERON:0001908	F2F1F0
+FV	ALLEN:10595	ventricles of forebrain	F	Allen	UBERON:0006284	231F20
+LV	ALLEN:10596	lateral ventricles	FV	Allen	UBERON:0002285	231F20
+aLV	ALLEN:10597	anterior horn of lateral ventricle	LV	Allen	UBERON:0002651	231F20
+bLV	ALLEN:10598	body of lateral ventricle	LV	Allen	UBERON:0002655	231F20
+xLV	ALLEN:266441657	atrium of lateral ventricle	LV	Allen		231F20
+pLV	ALLEN:10599	posterior horn of lateral ventricle	LV	Allen	UBERON:0004672	231F20
+iLV	ALLEN:10600	inferior horn of lateral ventricle	LV	Allen	UBERON:0006091	231F20
+3V	ALLEN:10602	third ventricle	FV	Allen	UBERON:0002286	231F20
+FSS	ALLEN:10609	surface structures of forebrain	F	Allen		C8C9CA
+CeG	ALLEN:12112	cerebral gyri and lobules	FSS	Allen		DFCECE
+FroL	ALLEN:12113	frontal lobe	CeG	Allen	UBERON:0016525	F2E5BB
+PrCG	ALLEN:12114	precentral gyrus	FroL	Allen	UBERON:0002703	EDCF37
+SFG	ALLEN:12115	superior frontal gyrus	FroL	Allen	UBERON:0002661	D4B235
+MFG	ALLEN:12116	middle frontal gyrus	FroL	Allen	UBERON:0002702	D4B235
+IFG	ALLEN:12117	inferior frontal gyrus	FroL	Allen	UBERON:0002998	C2A335
+IFGtr	ALLEN:12118	inferior frontal gyrus, triangular part	IFG	Allen	UBERON:0002629	C2A335
+IFGop	ALLEN:12119	inferior frontal gyrus, opercular part	IFG	Allen	UBERON:0002980	C2A335
+IFGor	ALLEN:12120	inferior frontal gyrus, orbital part	IFG	Allen	UBERON:0002624	AB9158
+ReG	ALLEN:12121	gyrus rectus (straight gyrus)	FroL	Allen		B8A26D
+MOrG	ALLEN:12122	medial orbital gyrus	FroL	Allen	UBERON:0002570	CAB781
+AOrG	ALLEN:12123	anterior intermediate orbital gyrus	FroL	Allen		CAB781
+POrG	ALLEN:12124	posterior intermediate orbital gyrus	FroL	Allen		CAB781
+LOrG	ALLEN:12125	lateral orbital gyrus	FroL	Allen	UBERON:0002564	AB9158
+PCLr	ALLEN:12126	paracentral lobule, rostral part	FroL	Allen		EDCF37
+PaCG	ALLEN:146034872	paracingulate gyrus	FroL	Allen	UBERON:0022398	EAA6AF
+FrO	ALLEN:12127	frontal operculum	FroL	Allen	UBERON:0002947	C2A335
+RoG	ALLEN:146034876	rostral gyrus	FroL	Allen	UBERON:0019280	B8A26D
+LOG	ALLEN:13229	lateral olfactory gyrus	FroL	Allen	UBERON:0002590	AA9DC6
+FMG	ALLEN:146034884	frontomarginal gyrus	FroL	Allen		EECF38
+FP	ALLEN:146034888	frontal pole	FroL	Allen	UBERON:0002795	EAD180
+ParL	ALLEN:12131	parietal lobe	CeG	Allen	UBERON:0001872	F0DABE
+PoCG	ALLEN:12132	postcentral gyrus	ParL	Allen	UBERON:0002581	EC813B
+SPL	ALLEN:12133	supraparietal lobule	ParL	Allen		E49C33
+IPL	ALLEN:12134	inferior parietal lobule	ParL	Allen	UBERON:0006088	D38E32
+SMG	ALLEN:12135	supramarginal gyrus	IPL	Allen	UBERON:0002688	D38E32
+AnG	ALLEN:12136	angular gyrus	IPL	Allen	UBERON:0002686	D38E32
+PrCun	ALLEN:12137	precuneus	ParL	Allen	UBERON:0006093	E49C33
+PCLc	ALLEN:12138	paracentral lobule, caudal part	ParL	Allen		E49C33
+PaO	ALLEN:13230	parietal operculum	ParL	Allen	UBERON:0002911	E8AF66
+TemL	ALLEN:12139	temporal lobe	CeG	Allen	UBERON:0001871	EBBFD0
+STG	ALLEN:12140	superior temporal gyrus	TemL	Allen	UBERON:0002769	D670A0
+MTG	ALLEN:12141	middle temporal gyrus	TemL	Allen	UBERON:0002771	D55C92
+ITG	ALLEN:12142	inferior temporal gyrus	TemL	Allen	UBERON:0002751	D55C92
+FuGt	ALLEN:12143	occipitotemporal (fusiform) gyrus, temporal part	TemL	Allen	UBERON:0022395	D55C92
+PRG	ALLEN:146034892	perirhinal gyrus ( rostral part of FuGt)	FuGt	Allen		D55C92
+TTG	ALLEN:12144	transverse temporal gyrus (Heschl's gyrus)	TemL	Allen		D670A0
+PLT	ALLEN:12145	planum temporale	TemL	Allen	UBERON:0022268	D670A0
+TP	ALLEN:12146	temporal pole	TemL	Allen	UBERON:0002576	C8538B
+PLP	ALLEN:12147	planum polare	TemL	Allen		D670A0
+OccL	ALLEN:12148	occipital lobe	CeG	Allen	UBERON:0002021	E7ACA1
+OP	ALLEN:12149	occipital pole	OccL	Allen	UBERON:0002902	C13331
+Cun	ALLEN:12150	cuneus	OccL	Allen	UBERON:0006092	C13331
+LiG	ALLEN:12151	lingual gyrus	OccL	Allen	UBERON:0002943	C13331
+FuGo	ALLEN:12152	occipitotemporal (fusiform) gyrus, occipital part	OccL	Allen	UBERON:0022364	D14D46
+IOG	ALLEN:12153	inferior occipital gyrus	OccL	Allen	UBERON:0014608	D14D46
+SOG	ALLEN:12154	superior occipital gyrus	OccL	Allen	UBERON:0002948	D14D46
+InL	ALLEN:12176	insular lobe	CeG	Allen	UBERON:0002022	E5AB9A
+LIG	ALLEN:12177	long insular gyri	InL	Allen		C45539
+SIG	ALLEN:12178	short insular gyri	InL	Allen		D16146
+LimL	ALLEN:12155	limbic lobe	CeG	Allen	UBERON:0002600	D1CEE2
+CgG	ALLEN:12156	cingulate gyrus	LimL	Allen	UBERON:0002967	EFB9BE
+CgGr	ALLEN:12157	cingulate gyrus, rostral (anterior) part	CgG	Allen		E26880
+CgGc	ALLEN:12158	cingulate gyrus, caudal (posterior) part	CgG	Allen		DF4F72
+IsCPH	ALLEN:12159	cingulo-parahippocampal isthmus	LimL	Allen		C4AD9A
+SCG	ALLEN:12160	subcallosal gyrus (parolfactory gyrus)	LimL	Allen		E26880
+PHG	ALLEN:12162	parahippocampal gyrus	LimL	Allen	UBERON:0002973	D2BFB2
+APH	ALLEN:12163	anterior parahippocampal gyrus	PHG	Allen	UBERON:0022383	D2BFB2
+PPH	ALLEN:12164	posterior parahippocampal gyrus	PHG	Allen	UBERON:0002657	C15184
+UN	ALLEN:12165	uncus of parahippocampal gyrus	PHG	Allen	UBERON:0034773	D2BFB2
+AG	ALLEN:12166	ambiens gyrus	UN	Allen	UBERON:0036164	D2BFB2
+HiF	ALLEN:12170	hippocampal gyrus (formation)	LimL	Allen		AA9DC6
+HiH	ALLEN:12171	head of hippocampus	HiF	Allen		AA9DC6
+HiB	ALLEN:12173	body of hippocampus	HiF	Allen		AA9DC6
+HiT	ALLEN:12174	tail of hippocampus	HiF	Allen		AA9DC6
+LI	ALLEN:12179	limen insula	FSS	Allen	UBERON:0002724	D0D0D1
+ASFV	ALLEN:146034908	adjoining structures of forebrain ventricles	FSS	Allen		6D6E70
+ChoLV	ALLEN:10601	choroid plexus of lateral ventricle	ASFV	Allen	UBERON:0002307	872601
+M	ALLEN:10648	midbrain (mesencephalon)	Br	Allen	UBERON:0001891	AFD0DD
+MGM	ALLEN:10649	gray matter of midbrain	M	Allen	UBERON:0019267	A0C7D5
+PTR	ALLEN:12181	pretectal region	MGM	Allen	UBERON:0001944	A0C7D5
+MTg	ALLEN:12195	midbrain tegmentum	MGM	Allen	UBERON:0001943	5298AE
+RN	ALLEN:12247	red nucleus	MTg	Allen	UBERON:0001947	6CA9BF
+SN	ALLEN:12251	substantia nigra	MTg	Allen	UBERON:0002038	6CA9BF
+MTc	ALLEN:12291	midbrain tectum	MGM	Allen	UBERON:0002314	8EBDCD
+SC	ALLEN:12292	superior colliculus	MTc	Allen	UBERON:0001945	7EB3C9
+IC	ALLEN:12305	inferior colliculus	MTc	Allen	UBERON:0001946	7EB3C9
+MWM	ALLEN:10650	white matter of midbrain	M	Allen	UBERON:0016554	F2F1F0
+cpd	ALLEN:12330	cerebral peduncle (crus cerebri)	MWM	Allen		F2F1F0
+scp	ALLEN:12354	superior cerebellar peduncle (brachium conjunctivum)	MWM	Allen	UBERON:0002150	F2F1F0
+MV	ALLEN:10651	ventricle of midbrain	M	Allen		231F20
+Aq	ALLEN:12369	cerebral aqueduct	MV	Allen	UBERON:0002289	231F20
+H	ALLEN:10653	hindbrain (rhombencephalon)	Br	Allen	UBERON:0002028	CAD7EE
+HGM	ALLEN:10654	gray matter of the hindbrain	H	Allen	UBERON:0019263	CAD7EE
+Met	ALLEN:10655	metencephalon	HGM	Allen	UBERON:0001895	B3C8E7
+CB	ALLEN:10656	cerebellum	Met	Allen	UBERON:0002037	9EBAE1
+CBC	ALLEN:10657	cerebellar cortex	CB	Allen	UBERON:0002129	89ADDB
+CBV	ALLEN:10658	cerebellar vermis	CBC	Allen	UBERON:0004720	76A2D5
+CBH	ALLEN:10659	cerebellar hemisphere	CBC	Allen	UBERON:0002245	6197D0
+CBPV	ALLEN:12384	paravermis of cerebellum	CBH	Allen	UBERON:0027285	4A8ECC
+CBL	ALLEN:12390	lateral hemisphere of cerebellum	CBH	Allen	UBERON:0014644	4A8ECC
+CbDN	ALLEN:10660	cerebellar deep nuclei	CB	Allen	UBERON:0002130	3E80BA
+Pn	ALLEN:10661	pons	Met	Allen	UBERON:0000988	AFC3DB
+PnBa	ALLEN:12405	basilar part of pons	Pn	Allen	UBERON:0002567	7893C7
+PnTg	ALLEN:12416	pontine tegmentum	Pn	Allen	UBERON:0003023	6586BF
+Mo	ALLEN:10662	myelencephalon (medulla oblongata)	HGM	Allen	UBERON:0005290	D1D7E8
+MoPy	ALLEN:12535	pyramidal part of medulla oblongata	Mo	Allen	UBERON:0005159	979ECB
+MoTg	ALLEN:12538	tegmentum of medulla oblongata	Mo	Allen		838BC1
+PrCbN	ALLEN:12595	precerebellar nuclei	MoTg	Allen		727CB6
+IO	ALLEN:12600	inferior olive	PrCbN	Allen	UBERON:0002127	3E4D89
+HWM	ALLEN:10668	white matter of hindbrain	H	Allen	UBERON:0019258	F2F1F0
+icp	ALLEN:12741	inferior cerebellar peduncle	HWM	Allen	UBERON:0002163	F2F1F0
+mcp	ALLEN:12768	middle cerebellar peduncle	HWM	Allen	UBERON:0002152	F2F1F0
+HV	ALLEN:10669	ventricles of hindbrain	H	Allen		231F20
+4V	ALLEN:12805	fourth ventricle	HV	Allen	UBERON:0002422	231F20
+cec	ALLEN:12826	central canal of medulla oblongata	HV	Allen		231F20
+HSS	ALLEN:10670	surface structures of hindbrain	H	Allen		C8C9CA
+CbSS	ALLEN:12827	surface structures of cerebellum	HSS	Allen		C8C9CA
+CBLL	ALLEN:12837	cerebellar lobes and lobules	CbSS	Allen		6197D0
+ACb	ALLEN:12838	anterior lobe	CBLL	Allen	UBERON:0002131	4A8ECC
+CbIII	ALLEN:12841	lobule III (central lobule and wing, posterior part)	ACb	Allen	UBERON:0004076	4A8ECC
+CbIV	ALLEN:12842	lobule IV (culmen and quadrangular lobule, anterior part)	ACb	Allen	UBERON:0004077	4A8ECC
+CbV	ALLEN:12843	lobule V (culmen and quadrangular lobule, posterior part)	ACb	Allen	UBERON:0004079	4A8ECC
+PCb	ALLEN:12844	posterior lobe	CBLL	Allen	UBERON:0004002	3E80BA
+CbVI	ALLEN:12845	lobule VI (declive and simplex lobule)	PCb	Allen	UBERON:0004080	3E80BA
+CbVIIa1	ALLEN:12846	lobule VIIAf/crus I (folium and superior semilunar lobule)	PCb	Allen	UBERON:0036044	3E80BA
+CbVIIa2	ALLEN:12847	lobule VIIAt/crus II (tuber and inferior semilunar lobule)	PCb	Allen	UBERON:0036065	3E80BA
+CbVIIb	ALLEN:12848	lobule VIIB (gracile lobule)	PCb	Allen	UBERON:0005346	3E80BA
+CbVIIIa	ALLEN:12849	lobule VIIIA (pyramis and biventral lobule, anterior part)	PCb	Allen		3E80BA
+CbVIIIb	ALLEN:12850	lobule VIIIB (pyramis and biventral lobule, posterior part)	PCb	Allen	UBERON:0005349	3E80BA
+CbIX	ALLEN:12851	lobule IX (uvula and tosil)	PCb	Allen	UBERON:0004078	3E80BA
+FNCb	ALLEN:12852	flocculonodular lobe	CBLL	Allen	UBERON:0003012	3272AE
+CbX	ALLEN:12853	lobule X (nodulus and flocculus)	FNCb	Allen		3272AE
+CCR	UBERON:0007811	craniocervical region		UBERON	UBERON:0007811	
+Head	UBERON:0000033	head	CCR	UBERON	UBERON:0000033	
+Neck	UBERON:0000974	neck	CCR	UBERON	UBERON:0000974	
+Fat	UBERON:0001013	adipose tissue	CCR	UBERON	UBERON:0001013	
+CSF	UBERON:0001359	cerebrospinal fluid	Head	UBERON	UBERON:0001359	
+Men	UBERON:0002360	meninx	Head	UBERON	UBERON:0002360	
+Dura	UBERON:0002363	dura mater	Men	UBERON	UBERON:0002363	
+BDura	UBERON:0002092	brain dura mater	Dura	UBERON	UBERON:0002092	
+Skull	UBERON:0003129	skull	Head	UBERON	UBERON:0003129	
+Mand	UBERON:0001684	mandible	Skull	UBERON	UBERON:0001684	
+FacSk	UBERON:0011156	facial skeleton	Skull	UBERON	UBERON:0011156	
+PetT	UBERON:0001694	petrous part of temporal bone	Skull	UBERON	UBERON:0001694	
+SkinH	UBERON:0001084	skin of head	Head	UBERON	UBERON:0001084	
+SubcF	UBERON:0002190	subcutaneous adipose tissue	Head	UBERON	UBERON:0002190	
+CrMu	UBERON:0002376	cranial muscle	Head	UBERON	UBERON:0002376	
+HVes	UBERON:0003496	head blood vessel	Head	UBERON	UBERON:0003496	
+BVes	UBERON:0003499	brain blood vessel	Br	UBERON	UBERON:0003499	
+Orb	UBERON:0004088	orbital region	Head	UBERON	UBERON:0004088	
+Eye	UBERON:0010230	eyeball of camera-type eye	Orb	UBERON	UBERON:0010230	
+EOM	UBERON:0001601	extra-ocular muscle	Orb	UBERON	UBERON:0001601	
+OrbF	UBERON:0006671	orbital fat pad	Orb	UBERON	UBERON:0006671	
+Nose	UBERON:0000004	nose	Head	UBERON	UBERON:0000004	
+NasC	UBERON:0001707	nasal cavity	Nose	UBERON	UBERON:0001707	
+NasM	UBERON:0001826	nasal cavity mucosa	NasC	UBERON	UBERON:0001826	
+Ear	UBERON:0001690	ear	Head	UBERON	UBERON:0001690	
+MEar	UBERON:0001756	middle ear	Ear	UBERON	UBERON:0001756	
+Tymp	UBERON:0004114	tympanic cavity	MEar	UBERON	UBERON:0004114	
+SalG	UBERON:0001829	major salivary gland	Head	UBERON	UBERON:0001829	
+CVert	UBERON:0002413	cervical vertebra	Neck	UBERON	UBERON:0002413	
+Patho	SG:Patho	pathology		synthgen		
+MS	SG:MS	multiple sclerosis lesion	Patho	synthgen		
+Tumor	SG:Tumor	tumor	Patho	synthgen		
+TumCore	SG:TumCore	tumor core	Tumor	synthgen		
+TumNec	SG:TumNec	tumor necrosis	Tumor	synthgen		
+TumEnh	SG:TumEnh	tumor enhancing rim	Tumor	synthgen		
+TumCalc	SG:TumCalc	tumor calcification	Tumor	synthgen		
+Edema	SG:Edema	peritumoral edema	Tumor	synthgen		
+Stroke	SG:Stroke	stroke	Patho	synthgen		
+StrCore	SG:StrCore	stroke core	Stroke	synthgen		
+StrGlio	SG:StrGlio	stroke gliosis	Stroke	synthgen		
+StrCav	SG:StrCav	stroke cavity	Stroke	synthgen		

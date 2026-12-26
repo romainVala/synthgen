@@ -1,0 +1,52 @@
+class	index	index_Allen
+background	0	
+CSF	1	
+hypophysis	2	
+cerebellar_deep_nuclei	3	
+Dura	4	
+vascular	5	
+Muscles	6	
+Fat	7	
+skin_epidermis	8	
+WM	9	2
+Eye_ball	10	
+head_gland	11	
+GM	12	4
+Vent_choro	13	
+Cereb	14	3
+Thal	15	7
+Striatum	16	5
+Pal	17	6
+RUs	18	9
+Skull	19	24
+Skull_diploe	20	
+Skull_mucose	21	
+Lesion_MS	22	11
+HypoThal	23	12
+Brainstem	24	13
+Lesion_Tumor_core	27	
+Lesion_Tumor_necrosis	28	
+Lesion_Tumor_enhancing	29	
+Tumor_Edema_WM	30	
+Tumor_Edema_GM	31	
+Tumor_Edema_Cereb	32	
+Tumor_Edema_Thal	33	
+Tumor_Edema_Stria	34	
+Lesion_Stroke_core	35	
+Lesion_Stroke_gliosis	36	
+Lesion_Stroke_cavity	37	
+Lesion_Tumor_calcification	39	
+Cereb_nu	8	8
+Tumor_core	16	16
+Tumor_necrosis	17	17
+Tumor_enhancing	18	18
+edema_WM	19	19
+edema_GM	20	20
+edema_Cereb	21	21
+edema_Thal	22	22
+edema_Stria	23	23
+Head	25	25
+Stroke_core	26	26
+Stroke_gliosis	27	27
+Stroke_cavity	28	28
+Tumor_calcification	30	30
