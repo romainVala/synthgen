@@ -20,6 +20,7 @@ import numpy as np
 
 ROOT = Path(__file__).parent
 SIDES = ("R", "L", "M")
+NO_CLASS = "-"  # classe d'une règle qui exclut les labels de la vue
 
 
 def _read_tsv(path):
@@ -69,8 +70,19 @@ class Ontology:
         a = self.find(key)
         return "/".join(reversed([a] + self.ancestors(a)))
 
+    def members(self, key):
+        """Nœud-groupe (colonne members) : les nœuds dont il est l'union ; sinon []."""
+        m = self.nodes[self.find(key)].get("members") or ""
+        return m.split(";") if m else []
+
     def descendants(self, key, include_self=True):
+        """Sous-arbre ; pour un nœud-groupe : le groupe plus les sous-arbres de ses membres."""
         a = self.find(key)
+        if self.members(a):
+            out = [a] if include_self else []
+            for m in self.members(a):
+                out += self.descendants(m)
+            return out
         out, stack = [], [a]
         while stack:
             x = stack.pop()
@@ -190,7 +202,7 @@ class View:
                         break
             if c is None and strict:
                 raise KeyError(f"vue {self.name}, atlas {atlas.name} : pas de classe pour {l.name}")
-            out[l.index] = c
+            out[l.index] = None if c == NO_CLASS else c
         return out
 
     def class_index(self, atlas_name=None):
@@ -291,16 +303,25 @@ def derive_view(name, atlases: dict[str, Atlas], classes_by_atlas: dict[str, dic
 def compare(a: Atlas, b: Atlas):
     """Pour chaque structure étiquetée dans a ou b : ce que fait chaque atlas à ce nœud.
 
-    "=" un label sur ce nœud ; "subdivise" seulement des labels plus bas ; "regroupe" un label plus haut
-    (part/rest) ; "absent". Les nœuds où les deux atlas ont « = » sont comparables directement ; sinon on compare
-    au plus proche ancêtre commun où les deux sont « = » ou « subdivise »."""
+    "=" un label est ce nœud (relation = ou rest) ; "parties" des labels « part » posés sur ce nœud (découpage
+    sans nœud propre, comparable seulement au niveau du nœud) ; "subdivise" seulement des labels plus bas ;
+    "regroupe" un label plus haut ; "absent". Deux atlas se comparent directement là où les deux ont « = »,
+    sinon au plus proche ancêtre commun."""
     onto = a.onto
-    sa = {l.structure for l in a.labels if l.relation in ("=", "rest", "part") and l.structure}
-    sb = {l.structure for l in b.labels if l.relation in ("=", "rest", "part") and l.structure}
 
-    def kind(n, s):
-        if n in s:
+    def sets(atlas):
+        eq = {l.structure for l in atlas.labels if l.relation in ("=", "rest") and l.structure}
+        part = {l.structure for l in atlas.labels if l.relation == "part" and l.structure}
+        return eq, part, eq | part
+
+    ea, pa, sa = sets(a)
+    eb, pb, sb = sets(b)
+
+    def kind(n, eq, part, s):
+        if n in eq:
             return "="
+        if n in part:
+            return "parties"
         if any(x in s for x in onto.descendants(n, include_self=False)):
             return "subdivise"
         if any(x in s for x in onto.ancestors(n)):
@@ -309,7 +330,7 @@ def compare(a: Atlas, b: Atlas):
 
     rows = []
     for n in sorted(sa | sb, key=onto.path):
-        rows.append(dict(structure=n, path=onto.path(n), **{a.name: kind(n, sa), b.name: kind(n, sb)}))
+        rows.append(dict(structure=n, path=onto.path(n), **{a.name: kind(n, ea, pa, sa), b.name: kind(n, eb, pb, sb)}))
     return rows
 
 

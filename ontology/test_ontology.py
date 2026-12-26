@@ -10,7 +10,9 @@ import pytest
 from ontology import Atlas, Ontology, View, compare, to_legacy
 
 LEGACY = Path(os.environ.get("SYNTHGEN_LEGACY_LABELS", "/home/romain.valabregue/synthgen/data/labelAllen_v1_full"))
-VIEWS = [p.stem for p in (Path(__file__).parent / "views").glob("*.tsv") if not p.name.endswith(".classes.tsv")]
+VIEWS = [p.stem for p in (Path(__file__).parent / "views").glob("*.tsv")
+         if not p.name.endswith(".classes.tsv") and p.stem != "TeachingSet"]
+PLANUM = Path(os.environ.get("SYNTHGEN_PLANUM", "/home/romain.valabregue/synthgen/data/ontologies/planumatlas"))
 
 
 @pytest.fixture(scope="module")
@@ -21,13 +23,14 @@ def onto():
 def test_tree_is_consistent(onto):
     roots = [a for a, r in onto.nodes.items() if not r["parent"]]
     assert sorted(roots) == ["CCR", "Patho"]
+    assert set(onto.descendants("BrStem")) >= {"M", "Pn", "Mo", "RN"}  # nœud-groupe = union de nœuds
     assert onto.path("MD").startswith("CCR/Head/Br/")
     assert "THM" in onto.ancestors("MD")
     assert onto.find("ALLEN:10398") == "MD" and onto.find("UBERON:0002739") == "MD"
     assert onto.lowest_common_ancestor(["MD", "Pul"]) == "DTH"
 
 
-@pytest.mark.parametrize("name", ["AssN", "Allen"])
+@pytest.mark.parametrize("name", ["AssN", "Allen", "NextBrain", "aseg"])
 def test_every_label_has_a_structure(onto, name):
     atlas = Atlas(name, onto)
     for l in atlas.labels:
@@ -78,5 +81,31 @@ def test_lut_and_legacy_export(onto):
 def test_compare(onto):
     rows = {r["structure"]: r for r in compare(Atlas("AssN", onto), Atlas("Allen", onto))}
     assert rows["MD"]["AssN"] == "=" and rows["MD"]["Allen"] == "="
-    assert rows["SFG"]["AssN"] == "=" and rows["SFG"]["Allen"] == "="  # NMM : labels « part » posés sur SFG
+    assert rows["SFG"]["AssN"] == "parties" and rows["SFG"]["Allen"] == "="  # NMM : 2 labels « part » sur SFG
     assert rows["CgGr"]["AssN"] == "regroupe"  # NMM découpe le cingulum autrement : comparable au niveau CgG
+
+
+@pytest.mark.skipif(not (PLANUM / "learning-anatomy.yaml").exists(), reason="planumatlas absent")
+def test_teaching_set_reproduces_planum_units(onto):
+    import yaml
+    y = yaml.safe_load(open(PLANUM / "learning-anatomy.yaml"))
+    v = View.load("TeachingSet")
+    nb, aseg = Atlas("NextBrain", onto), Atlas("aseg", onto)
+    res_nb, res_aseg = v.resolve(nb), v.resolve(aseg)
+    for u in y["nextbrain"]:
+        for i in u["labels"]:
+            for idx in (i, i + 10000):
+                if idx in nb.by_index:
+                    assert res_nb[idx] == u["id"], (nb.by_index[idx].name, u["id"])
+    for u in y["aseg"]:
+        for i in u["labels"]:
+            assert res_aseg[i] == u["id"]
+    in_units = {i for u in y["nextbrain"] for j in u["labels"] for i in (j, j + 10000)}
+    assert all(c is None for i, c in res_nb.items() if i not in in_units)
+
+
+def test_group_node_and_aseg(onto):
+    aseg, assn = Atlas("aseg", onto), Atlas("AssN", onto)
+    assert aseg.select("BrStem") == [16]
+    assert assn.by_name["R_red_nucleus"].index in assn.select("BrStem") if "R_red_nucleus" in assn.by_name \
+        else assn.by_name["R_RU"].index in assn.select("BrStem")

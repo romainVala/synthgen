@@ -1,0 +1,51 @@
+index	name	structure	side	relation	note
+0	Unknown		M	none	
+2	Left-Cerebral-White-Matter	FWM	L	part	inclut la SB sous-corticale entière
+3	Left-Cerebral-Cortex	Cx	L	part	
+4	Left-Lateral-Ventricle	LV	L	part	sans la corne temporale
+5	Left-Inf-Lat-Vent	iLV	L	=	
+7	Left-Cerebellum-White-Matter	CB	L	part	pas de nœud SB du cervelet chez Allen
+8	Left-Cerebellum-Cortex	CBC	L	=	
+10	Left-Thalamus-Proper	THM	L	=	
+11	Left-Caudate	Ca	L	=	
+12	Left-Putamen	Pu	L	=	
+13	Left-Pallidum	GP	L	=	
+14	3rd-Ventricle	3V	M	=	
+15	4th-Ventricle	4V	M	=	
+16	Brain-Stem	BrStem	M	=	
+17	Left-Hippocampus	HIP	L	=	
+18	Left-Amygdala	AMY	L	=	
+24	CSF	CSF	M	part	
+26	Left-Accumbens-area	NAC	L	=	
+28	Left-VentralDC	Die	L	part	hypothalamus, sous-thalamus, SN… : pas de nœud unique
+30	Left-vessel	BVes	L	part	
+31	Left-choroid-plexus	ChoLV	L	=	
+41	Right-Cerebral-White-Matter	FWM	R	part	inclut la SB sous-corticale entière
+42	Right-Cerebral-Cortex	Cx	R	part	
+43	Right-Lateral-Ventricle	LV	R	part	sans la corne temporale
+44	Right-Inf-Lat-Vent	iLV	R	=	
+46	Right-Cerebellum-White-Matter	CB	R	part	pas de nœud SB du cervelet chez Allen
+47	Right-Cerebellum-Cortex	CBC	R	=	
+49	Right-Thalamus-Proper	THM	R	=	
+50	Right-Caudate	Ca	R	=	
+51	Right-Putamen	Pu	R	=	
+52	Right-Pallidum	GP	R	=	
+53	Right-Hippocampus	HIP	R	=	
+54	Right-Amygdala	AMY	R	=	
+58	Right-Accumbens-area	NAC	R	=	
+60	Right-VentralDC	Die	R	part	hypothalamus, sous-thalamus, SN… : pas de nœud unique
+62	Right-vessel	BVes	R	part	
+63	Right-choroid-plexus	ChoLV	R	=	
+72	5th-Ventricle	cpell	M	=	
+77	WM-hypointensities	WMhypo	M	=	
+78	Left-WM-hypointensities	WMhypo	L	=	
+79	Right-WM-hypointensities	WMhypo	R	=	
+80	non-WM-hypointensities	nonWMhypo	M	=	
+81	Left-non-WM-hypointensities	nonWMhypo	L	=	
+82	Right-non-WM-hypointensities	nonWMhypo	R	=	
+85	Optic-Chiasm	ox	M	=	
+251	CC_Posterior	cc	M	part	
+252	CC_Mid_Posterior	cc	M	part	
+253	CC_Central	cc	M	part	
+254	CC_Mid_Anterior	cc	M	part	
+255	CC_Anterior	cc	M	part	

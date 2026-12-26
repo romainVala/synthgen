@@ -1,0 +1,53 @@
+class	index	name	system
+caudate	1	Caudate nucleus	Basal ganglia
+putamen	2	Putamen	Basal ganglia
+pallidum-external	3	Globus pallidus — external	Basal ganglia
+pallidum-internal	4	Globus pallidus — internal	Basal ganglia
+accumbens	5	Nucleus accumbens	Basal ganglia
+subthalamic	6	Subthalamic nucleus	Basal ganglia
+substantia-nigra	7	Substantia nigra	Basal ganglia
+claustrum	8	Claustrum	Basal ganglia
+ventral-pallidum	9	Ventral pallidum	Basal forebrain
+septal	10	Medial septal nucleus and diagonal band	Basal forebrain
+innominata	11	Substantia innominata and basal nucleus of Meynert	Basal forebrain
+thalamus	12	Thalamus	Diencephalon
+hypothalamus	13	Hypothalamus (excluding mammillary nuclei)	Diencephalon
+mammillary	14	Mammillary nuclei	Diencephalon
+zona-incerta	15	Zona incerta	Diencephalon
+lateral-geniculate	16	Lateral geniculate nucleus	Diencephalon
+medial-geniculate	17	Dorsal medial geniculate nucleus	Diencephalon
+hippocampus	18	Hippocampal formation	Limbic
+amygdala	19	Amygdala and transition areas	Limbic
+bnST	20	Bed nucleus of stria terminalis	Limbic
+fornix	21	Fornix	White matter pathways
+fimbria	22	Fimbria	White matter pathways
+anterior-commissure	23	Anterior commissure	White matter pathways
+optic-tract	24	Optic tract	White matter pathways
+optic-chiasm	25	Optic chiasm	White matter pathways
+stria-terminalis	26	Stria terminalis	White matter pathways
+mammillothalamic	27	Mammillothalamic tract	White matter pathways
+superior-cerebellar-peduncle	28	Superior cerebellar peduncle	White matter pathways
+inferior-cerebellar-peduncle	29	Inferior cerebellar peduncle	White matter pathways
+midbrain	30	Midbrain territory	Brainstem
+pons	31	Pontine territory	Brainstem
+medulla	32	Medullary territory	Brainstem
+red-nucleus	33	Red nucleus	Brainstem
+vta	34	Ventral tegmental area	Brainstem
+inferior-colliculus	35	Inferior colliculus central nucleus	Brainstem
+dentate	36	Cerebellar dentate nucleus	Cerebellum
+interposed	37	Interposed nuclei	Cerebellum
+fastigial	38	Fastigial nucleus	Cerebellum
+caudal-medulla	39	Caudal medulla	Brainstem
+ventricles-left	40	Lateral ventricle	Ventricles and CSF
+ventricles-right	41	Lateral ventricle	Ventricles and CSF
+third-ventricle	42	Third ventricle	Ventricles and CSF
+fourth-ventricle	43	Fourth ventricle	Ventricles and CSF
+choroid-plexus-left	44	Choroid plexus	Ventricles and CSF
+choroid-plexus-right	45	Choroid plexus	Ventricles and CSF
+corpus-callosum-anterior	46	Corpus callosum, anterior	White matter pathways
+corpus-callosum-mid-anterior	47	Corpus callosum, mid-anterior	White matter pathways
+corpus-callosum-central	48	Corpus callosum, central	White matter pathways
+corpus-callosum-mid-posterior	49	Corpus callosum, mid-posterior	White matter pathways
+corpus-callosum-posterior	50	Corpus callosum, posterior	White matter pathways
+cerebellar-cortex-left	51	Cerebellar cortex	Cerebellum
+cerebellar-cortex-right	52	Cerebellar cortex	Cerebellum

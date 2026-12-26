@@ -7,8 +7,8 @@ tables séparées, plus un module Python. Rien dans synthgen ne l'utilise encore
 
 | fichier | contenu |
 |---|---|
-| `tables/structures.tsv` | l'arbre : `acronym, id, name, parent, source, uberon, color` (269 nœuds) |
-| `tables/atlas_AssN.tsv`, `tables/atlas_Allen.tsv` | une ligne par valeur de voxel : `index, name, structure, side, relation, note` |
+| `tables/structures.tsv` | l'arbre : `acronym, id, name, parent, source, uberon, color, members` (495 nœuds) |
+| `tables/atlas_<atlas>.tsv` | une ligne par valeur de voxel : `index, name, structure, side, relation, note` ; atlas `AssN`, `Allen` (sujet SujAllen), `NextBrain` (LUT planumatlas, droite = +10000), `aseg` (FreeSurfer) |
 | `views/<vue>.tsv` | règles d'une vue (regroupement) : `target, side, atlas, class` |
 | `views/<vue>.classes.tsv` | ordre et numéros des classes : `class, index` (+ `index_<atlas>` si un atlas numérote autrement) |
 | `ontology.py` | `Ontology`, `Atlas`, `View`, `derive_view`, `compare`, `to_legacy` |
@@ -23,6 +23,9 @@ tables séparées, plus un module Python. Rien dans synthgen ne l'utilise encore
   (UBERON est un graphe à plusieurs parents).
 - `id` = `ALLEN:<id>`, `UBERON:<id>` ou `SG:<acronyme>` ; `uberon` = terme UBERON correspondant (lien `DHBA:` d'UBERON
   pour les nœuds Allen, 201 nœuds sur 269).
+- Nœuds-groupes (`source=group`, colonne `members`) : concepts courants absents de l'arbre Allen, qui sépare
+  substance grise et blanche, définis comme union de nœuds. Pour l'instant `BrStem` (brainstem, UBERON:0002298)
+  = M + Pn + Mo + HWM. `descendants("BrStem")` rend l'union ; un groupe n'est l'enfant de personne.
 - Le côté n'est jamais dans l'arbre.
 
 ## Atlas (`atlas_<atlas>.tsv`)
@@ -47,6 +50,14 @@ le côté. Exemple (`tissueSynth`) : `THM → Thal`, `AMY → GM`, `HTH → Hypo
 Les vues actuelles ont été dérivées automatiquement des colonnes des CSV larges (`migration/derive_views.py`) :
 11 vues, 18 couples vue × atlas, **0 différence** avec les CSV. Seule incohérence non représentable : dans
 `labels_Allen.csv`, la classe `Lesion_Tumor` de `Stratified_Tissue` a trois numéros (16, 17, 18).
+
+## TeachingSet (planumatlas)
+
+`views/TeachingSet.tsv` traduit les unités « Learning anatomy » de planumatlas (`config/learning-anatomy.yaml` :
+unions explicites de labels NextBrain et aseg) en règles sur l'arbre : 100 règles, presque une par unité
+(`THM → thalamus`, `HTH → hypothalamus`, `AMY → amygdala`…), redonnent exactement les 406 labels des unités
+(`migration/teaching_set.py`). Une classe `-` exclut les labels de la vue. Les lobules CerebNet ne sont pas repris
+(pas d'atlas CerebNet ici).
 
 ## Usage
 

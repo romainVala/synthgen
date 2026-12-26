@@ -63,6 +63,8 @@ PATHOLOGY_NODES = [
     ("StrCore", "stroke core", "Stroke"),
     ("StrGlio", "stroke gliosis", "Stroke"),
     ("StrCav", "stroke cavity", "Stroke"),
+    ("WMhypo", "white matter hypointensity (FreeSurfer)", "Patho"),
+    ("nonWMhypo", "non-white-matter hypointensity (FreeSurfer)", "Patho"),
 ]
 PATHOLOGY_LABELS = [  # motif du nom de label -> nœud
     (r"Lesion_MS", "MS"), (r"Tumor_core|Lesion_Tumor_core", "TumCore"),
@@ -153,7 +155,116 @@ MANUAL = {
     "Vertebra": ("CVert", "part", "corticale"),
     "Vertebra_diploe": ("CVert", "part", "os spongieux"),
 }
-UNMAPPED = {"background", "not_there", "not_there2"}
+UNMAPPED = {"background", "not_there", "not_there2", "Unknown"}
+
+# ---------------------------------------------------------------- nœuds-groupes : concepts courants absents de
+# l'arbre Allen (qui sépare substance grise et blanche), définis comme union de nœuds
+# acronyme, id, nom, parent (pour l'affichage), membres
+GROUP_NODES = [
+    ("BrStem", "UBERON:0002298", "brainstem", "Br", "M;Pn;Mo;HWM"),
+]
+
+# ---------------------------------------------------------------- FreeSurfer aseg : nom sans Left-/Right- -> nœud
+ASEG = {
+    "Cerebral-White-Matter": ("FWM", "part", "inclut la SB sous-corticale entière"),
+    "Cerebral-Cortex": ("Cx", "part", ""),
+    "Lateral-Ventricle": ("LV", "part", "sans la corne temporale"),
+    "Inf-Lat-Vent": ("iLV", "=", ""),
+    "Cerebellum-White-Matter": ("CB", "part", "pas de nœud SB du cervelet chez Allen"),
+    "Cerebellum-Cortex": ("CBC", "=", ""),
+    "Thalamus": ("THM", "=", ""), "Thalamus-Proper": ("THM", "=", ""),
+    "Caudate": ("Ca", "=", ""), "Putamen": ("Pu", "=", ""), "Pallidum": ("GP", "=", ""),
+    "3rd-Ventricle": ("3V", "=", ""), "4th-Ventricle": ("4V", "=", ""), "5th-Ventricle": ("cpell", "=", ""),
+    "Brain-Stem": ("BrStem", "=", ""),
+    "Hippocampus": ("HIP", "=", ""), "Amygdala": ("AMY", "=", ""), "Accumbens-area": ("NAC", "=", ""),
+    "CSF": ("CSF", "part", ""),
+    "VentralDC": ("Die", "part", "hypothalamus, sous-thalamus, SN… : pas de nœud unique"),
+    "vessel": ("BVes", "part", ""), "choroid-plexus": ("ChoLV", "=", ""),
+    "WM-hypointensities": ("WMhypo", "=", ""), "non-WM-hypointensities": ("nonWMhypo", "=", ""),
+    "Optic-Chiasm": ("ox", "=", ""),
+    "CC_Posterior": ("cc", "part", ""), "CC_Mid_Posterior": ("cc", "part", ""), "CC_Central": ("cc", "part", ""),
+    "CC_Mid_Anterior": ("cc", "part", ""), "CC_Anterior": ("cc", "part", ""),
+}
+ASEG_INDICES = [2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 24, 26, 28, 30, 31, 41, 42, 43, 44, 46, 47, 49,
+                50, 51, 52, 53, 54, 58, 60, 62, 63, 72, 77, 78, 79, 80, 81, 82, 85, 251, 252, 253, 254, 255]
+
+# ---------------------------------------------------------------- NextBrain : noms non Allen
+# cortex Desikan-Killiany (ctx-lh-*, aussi utilisable pour aparc) -> nœud Allen
+DESIKAN = {
+    "bankssts": ("TemL", "part"), "caudalanteriorcingulate": ("CgG", "part"), "caudalmiddlefrontal": ("MFG", "part"),
+    "cuneus": ("Cun", "="), "entorhinal": ("APH", "part"), "fusiform": ("CeG", "part"),
+    "inferiorparietal": ("IPL", "part"), "inferiortemporal": ("ITG", "="), "isthmuscingulate": ("IsCPH", "="),
+    "lateraloccipital": ("OccL", "part"), "lateralorbitofrontal": ("FroL", "part"), "lingual": ("LiG", "="),
+    "medialorbitofrontal": ("FroL", "part"), "middletemporal": ("MTG", "="), "parahippocampal": ("PHG", "part"),
+    "paracentral": ("CeG", "part"), "parsopercularis": ("IFGop", "="), "parsorbitalis": ("IFGor", "="),
+    "parstriangularis": ("IFGtr", "="), "pericalcarine": ("OccL", "part"), "postcentral": ("PoCG", "="),
+    "posteriorcingulate": ("CgG", "part"), "precentral": ("PrCG", "="), "precuneus": ("PrCun", "="),
+    "rostralanteriorcingulate": ("CgG", "part"), "rostralmiddlefrontal": ("MFG", "part"),
+    "superiorfrontal": ("SFG", "="), "superiorparietal": ("SPL", "="), "superiortemporal": ("STG", "="),
+    "supramarginal": ("SMG", "="), "frontalpole": ("FP", "="), "temporalpole": ("TP", "="),
+    "transversetemporal": ("TTG", "="), "insula": ("InL", "="),
+}
+NEXTBRAIN_MANUAL = {
+    "superficial_pulvinar_nucleus": ("Pul", "part", ""), "diffuse_pulvinar_nucleus": ("Pul", "part", ""),
+    "parietotemporopontine_tract": ("MWM", "part", "à vérifier"), "frontopontine_tract": ("MWM", "part", "à vérifier"),
+    "corticonuclear_tract": ("MWM", "part", "à vérifier"),
+    "decussation_of_trochlear_nerve_fibres": ("MWM", "part", ""),
+    "reticular_formation_/_cuneiform_area": ("MTg", "part", ""),
+    "white_matter_of_the_cerebellum": ("CB", "part", "pas de nœud SB du cervelet chez Allen"),
+}
+
+
+def norm(x):
+    return re.sub(r"[^a-z0-9]", "", x.lower())
+
+
+def read_lut(path):
+    out = []
+    for line in open(path):
+        p = line.split()
+        if len(p) >= 2 and p[0].isdigit():
+            out.append((int(p[0]), p[1]))
+    return out
+
+
+def nextbrain_rows(path, allen):
+    byname = {}
+    for acr, n in allen.items():
+        byname.setdefault(norm(n["name"]), acr)
+    rows, missing = [], []
+    for idx, name in read_lut(path):
+        if idx == 0:
+            rows.append(dict(index=0, name=name, structure="", side="M", relation="none", note=""))
+            continue
+        m = re.match(r"^(Left|Right)-(.*)$", name)
+        side, base = ("L" if m.group(1) == "Left" else "R", m.group(2)) if m else ("M", name)
+        note = ""
+        if base.startswith("ctx-"):
+            node, rel = DESIKAN[base.split("-", 2)[2]]
+            note = "cortex Desikan (vestigial dans NextBrain)"
+        elif base in NEXTBRAIN_MANUAL:
+            node, rel, note = NEXTBRAIN_MANUAL[base]
+        elif norm(base) in byname:
+            node, rel = byname[norm(base)], "="
+        else:
+            missing.append(name)
+            continue
+        rows.append(dict(index=idx, name=name, structure=node, side=side, relation=rel, note=note))
+    if missing:
+        raise SystemExit(f"NextBrain : {len(missing)} labels sans correspondance : {sorted(set(missing))}")
+    return rows
+
+
+def aseg_rows(path):
+    lut = dict(read_lut(path))
+    rows = [dict(index=0, name="Unknown", structure="", side="M", relation="none", note="")]
+    for idx in ASEG_INDICES:
+        name = lut[idx]
+        m = re.match(r"^(Left|Right)-(.*)$", name)
+        side, base = ("L" if m.group(1) == "Left" else "R", m.group(2)) if m else ("M", name)
+        node, rel, note = ASEG[base]
+        rows.append(dict(index=idx, name=name, structure=node, side=side, relation=rel, note=note))
+    return rows
 
 
 def read_allen(path):
@@ -190,6 +301,8 @@ def main():
     ap.add_argument("--uberon-obo", required=True)
     ap.add_argument("--legacy", action="append", required=True, help="Atlas=chemin du CSV large")
     ap.add_argument("--allen-structures", required=True, help="structures_allen.tsv (colonne synthgen_name)")
+    ap.add_argument("--nextbrain-lut", help="nextbrain-lut.txt (les deux hémisphères, droite = +10000)")
+    ap.add_argument("--freesurfer-lut", help="FreeSurferColorLUT.txt (pour l'atlas aseg)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     out = Path(a.out)
@@ -228,6 +341,15 @@ def main():
             used.add(node)
             rows.append(dict(index=int(r["label"]), name=name, structure=node, side=side, relation=rel, note=note))
         atlases[atlas] = rows
+    if a.nextbrain_lut:
+        atlases["NextBrain"] = nextbrain_rows(a.nextbrain_lut, allen)
+    if a.freesurfer_lut:
+        atlases["aseg"] = aseg_rows(a.freesurfer_lut)
+    group_members = {g[0]: g[4].split(";") for g in GROUP_NODES}
+    for rows in atlases.values():
+        used.update(r["structure"] for r in rows)
+    for members in group_members.values():
+        used.update(members)
 
     # ------------------------------------------------ arbre : nœuds Allen utilisés + ancêtres jusqu'à Br
     keep = set()
@@ -257,6 +379,10 @@ def main():
         assert uber_names.get(uid) == name, (uid, uber_names.get(uid), name)
         assert acr not in allen, f"acronyme {acr} déjà pris par Allen"
         struct.append(dict(acronym=acr, id=uid, name=name, parent=parent, source="UBERON", uberon=uid, color=""))
+    for acr, uid, name, parent, members in GROUP_NODES:
+        assert uber_names.get(uid) == name, (uid, uber_names.get(uid), name)
+        struct.append(dict(acronym=acr, id=uid, name=name, parent=parent, source="group", uberon=uid, color="",
+                           members=members))
     for acr, name, parent in PATHOLOGY_NODES:
         assert acr not in allen
         struct.append(dict(acronym=acr, id=f"SG:{acr}", name=name, parent=parent, source="synthgen", uberon="", color=""))
@@ -269,7 +395,10 @@ def main():
             assert r["relation"] == "none" or r["structure"] in acrs, r
 
     out.mkdir(parents=True, exist_ok=True)
-    write(out / "structures.tsv", struct, ["acronym", "id", "name", "parent", "source", "uberon", "color"])
+    for s_ in struct:
+        for m in s_.get("members", "").split(";") if s_.get("members") else []:
+            assert m in acrs, (s_["acronym"], m)
+    write(out / "structures.tsv", struct, ["acronym", "id", "name", "parent", "source", "uberon", "color", "members"])
     for atlas, rows in atlases.items():
         write(out / f"atlas_{atlas}.tsv", rows, ["index", "name", "structure", "side", "relation", "note"])
     print(f"{len(struct)} structures ; " + ", ".join(f"{k}: {len(v)} labels" for k, v in atlases.items()))

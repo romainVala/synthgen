@@ -1,0 +1,530 @@
+index	name	structure	side	relation	note
+0	Unknown		M	none	
+7	Left-white_matter_of_forebrain	FWM	L	rest	
+10007	Right-white_matter_of_forebrain	FWM	R	rest	
+48	Left-head_of_caudate	CaH	L	=	
+10048	Right-head_of_caudate	CaH	R	=	
+50	Left-anterior_horn_of_lateral_ventricle	aLV	L	=	
+10050	Right-anterior_horn_of_lateral_ventricle	aLV	R	=	
+68	Left-septum_pellucidum	Pell	L	=	
+10068	Right-septum_pellucidum	Pell	R	=	
+79	Left-putamen	Pu	L	rest	
+10079	Right-putamen	Pu	R	rest	
+99	Left-anterior_olfactory_nucleus	AON	L	=	
+10099	Right-anterior_olfactory_nucleus	AON	R	=	
+100	Left-olfactory_tubercle	OT	L	=	
+10100	Right-olfactory_tubercle	OT	R	=	
+101	Left-core_of_nucleus_accumbens	NACc	L	=	
+10101	Right-core_of_nucleus_accumbens	NACc	R	=	
+102	Left-claustrum	Cla	L	rest	
+10102	Right-claustrum	Cla	R	rest	
+103	Left-medial_septal_nucleus	MSN	L	=	
+10103	Right-medial_septal_nucleus	MSN	R	=	
+108	Left-basal_nucleus_of_meynert	BNM	L	=	
+10108	Right-basal_nucleus_of_meynert	BNM	R	=	
+111	Left-diagonal_band	dib	L	=	
+10111	Right-diagonal_band	dib	R	=	
+113	Left-lateral_olfactory_stria	lost	L	=	
+10113	Right-lateral_olfactory_stria	lost	R	=	
+114	Left-optic_nerve	on	L	=	
+10114	Right-optic_nerve	on	R	=	
+117	Left-bed_nucleus_of_stria_terminalis	BNST	L	=	
+10117	Right-bed_nucleus_of_stria_terminalis	BNST	R	=	
+118	Left-body_of_caudate	CaB	L	=	
+10118	Right-body_of_caudate	CaB	R	=	
+119	Left-external_segment_of_globus_pallidus	GPe	L	=	
+10119	Right-external_segment_of_globus_pallidus	GPe	R	=	
+120	Left-ventral_pallidus	VeP	L	=	
+10120	Right-ventral_pallidus	VeP	R	=	
+125	Left-lateral_olfactory_area	LOA	L	=	
+10125	Right-lateral_olfactory_area	LOA	R	=	
+128	Left-substantia_innominata	SI	L	=	
+10128	Right-substantia_innominata	SI	R	=	
+130	Left-anterior_commissure	ac	L	=	
+10130	Right-anterior_commissure	ac	R	=	
+147	Left-preoptic_region_of_hth	HTHpo	L	rest	
+10147	Right-preoptic_region_of_hth	HTHpo	R	rest	
+149	Left-lateral_preoptic_area	LPA	L	=	
+10149	Right-lateral_preoptic_area	LPA	R	=	
+150	Left-median_preoptic_nucleus	MnPO	L	=	
+10150	Right-median_preoptic_nucleus	MnPO	R	=	
+157	Left-layer_iii_of_piriform_cortex	Pir3	L	=	
+10157	Right-layer_iii_of_piriform_cortex	Pir3	R	=	
+160	Left-suprachiasmatic_nucleus	SCN	L	=	
+10160	Right-suprachiasmatic_nucleus	SCN	R	=	
+161	Left-optic_chiasm	ox	L	=	
+10161	Right-optic_chiasm	ox	R	=	
+174	Left-temporal_claustrum	CLt	L	=	
+10174	Right-temporal_claustrum	CLt	R	=	
+181	Left-supraoptic_region_of_hth	HTHso	L	rest	
+10181	Right-supraoptic_region_of_hth	HTHso	R	rest	
+184	Left-stria_terminalis	st	L	=	
+10184	Right-stria_terminalis	st	R	=	
+190	Left-magnocellular_division_of_reticular_nucleus	Rmc	L	=	
+10190	Right-magnocellular_division_of_reticular_nucleus	Rmc	R	=	
+191	Left-parvocellular_division_of_reticular_nucleus_(perireticular_nucleus)	Rpc	L	=	
+10191	Right-parvocellular_division_of_reticular_nucleus_(perireticular_nucleus)	Rpc	R	=	
+192	Left-medial_preoptic_nucleus	MPN	L	=	
+10192	Right-medial_preoptic_nucleus	MPN	R	=	
+193	Left-anterior_hypothalamic_nucleus	AHN	L	=	
+10193	Right-anterior_hypothalamic_nucleus	AHN	R	=	
+194	Left-paraventricular_nucleus_of_hypothalamus	PV	L	=	
+10194	Right-paraventricular_nucleus_of_hypothalamus	PV	R	=	
+196	Left-supraoptic_nucleus	SO	L	=	
+10196	Right-supraoptic_nucleus	SO	R	=	
+199	Left-fornix	fx	L	=	
+10199	Right-fornix	fx	R	=	
+201	Left-stria_medullaris_of_thalamus	smt	L	=	
+10201	Right-stria_medullaris_of_thalamus	smt	R	=	
+206	Left-internal_segment_of_globus_pallidus	GPi	L	=	
+10206	Right-internal_segment_of_globus_pallidus	GPi	R	=	
+207	Left-periventricular_nucleus__supraoptic_portion	PeVso	L	=	
+10207	Right-periventricular_nucleus__supraoptic_portion	PeVso	R	=	
+208	Left-optic_tract	ot	L	=	
+10208	Right-optic_tract	ot	R	=	
+209	Left-supraoptic_dicussation	sox	L	=	
+10209	Right-supraoptic_dicussation	sox	R	=	
+214	Left-amygdaloid_complex	AMY	L	rest	
+10214	Right-amygdaloid_complex	AMY	R	rest	
+215	Left-anterior_amygdaloid_area	AAA	L	=	
+10215	Right-anterior_amygdaloid_area	AAA	R	=	
+216	Left-basolateral_nucleus_(basal_nucleus)	BL	L	=	
+10216	Right-basolateral_nucleus_(basal_nucleus)	BL	R	=	
+217	Left-ventral_division_of_basomedial_nucleus	BMV	L	=	
+10217	Right-ventral_division_of_basomedial_nucleus	BMV	R	=	
+218	Left-thalamus	THM	L	rest	
+10218	Right-thalamus	THM	R	rest	
+219	Left-anterodorsal_nucleus_of_thalamus	AD	L	=	
+10219	Right-anterodorsal_nucleus_of_thalamus	AD	R	=	
+220	Left-anteroventral_nucleus_of_thalamus	AV	L	=	
+10220	Right-anteroventral_nucleus_of_thalamus	AV	R	=	
+221	Left-parataenial_nucleus_of_thalamus	Pt	L	=	
+10221	Right-parataenial_nucleus_of_thalamus	Pt	R	=	
+222	Left-parvocellular_division_of_va	VApr	L	=	
+10222	Right-parvocellular_division_of_va	VApr	R	=	
+223	Left-fasciculosus_nucleus_of_thalamus	Fa	L	=	
+10223	Right-fasciculosus_nucleus_of_thalamus	Fa	R	=	
+224	Left-rhomboid_(central)_nucleus_of_thalamus	Rh	L	=	
+10224	Right-rhomboid_(central)_nucleus_of_thalamus	Rh	R	=	
+225	Left-paraventricular_nucleus	PaV	L	=	
+10225	Right-paraventricular_nucleus	PaV	R	=	
+226	Left-zona_incerta	ZI	L	=	
+10226	Right-zona_incerta	ZI	R	=	
+227	Left-periventricular_nucleus__tuberal_portion	PeVtub	L	=	
+10227	Right-periventricular_nucleus__tuberal_portion	PeVtub	R	=	
+228	Left-juxtaparaventricular_lateral_hypothalamic_area	JPLH	L	=	
+10228	Right-juxtaparaventricular_lateral_hypothalamic_area	JPLH	R	=	
+229	Left-dorsomedial_hypothalamic_nucleus	DMH	L	=	
+10229	Right-dorsomedial_hypothalamic_nucleus	DMH	R	=	
+230	Left-lateral_hypothalamic_area__tuberal_part	LHAtub	L	rest	
+10230	Right-lateral_hypothalamic_area__tuberal_part	LHAtub	R	rest	
+232	Left-pallidohypothalamic_area	PalHy	L	=	
+10232	Right-pallidohypothalamic_area	PalHy	R	=	
+234	Left-medial_corticohypothalamic_tract	mcht	L	=	
+10234	Right-medial_corticohypothalamic_tract	mcht	R	=	
+238	Left-ventral_subdivision_of_coa	CoAv	L	=	
+10238	Right-ventral_subdivision_of_coa	CoAv	R	=	
+240	Left-paralaminar_nucleus	PL	L	=	
+10240	Right-paralaminar_nucleus	PL	R	=	
+242	Left-amygdalocortical_(corticoamygdaloid)_transition_area	ACTA	L	=	
+10242	Right-amygdalocortical_(corticoamygdaloid)_transition_area	ACTA	R	=	
+243	Left-dorsal_part_of_ventromedial_hypothalamic_nucleus	VMHd	L	=	
+10243	Right-dorsal_part_of_ventromedial_hypothalamic_nucleus	VMHd	R	=	
+244	Left-ventral_part_of_ventromedial_hypothalamic_nucleus	VMHv	L	=	
+10244	Right-ventral_part_of_ventromedial_hypothalamic_nucleus	VMHv	R	=	
+245	Left-arcuate_nucleus_of_hypothalamus	Arc	L	=	
+10245	Right-arcuate_nucleus_of_hypothalamus	Arc	R	=	
+246	Left-inferior_thalamic_peduncle	ithp	L	=	
+10246	Right-inferior_thalamic_peduncle	ithp	R	=	
+252	Left-anteromedial_nucleus_of_thalamus	AM	L	=	
+10252	Right-anteromedial_nucleus_of_thalamus	AM	R	=	
+253	Left-reuniens_nucleus_(medioventral_nucleus)_of_thalamus	Re	L	=	
+10253	Right-reuniens_nucleus_(medioventral_nucleus)_of_thalamus	Re	R	=	
+254	Left-reticular_nucleus_of_thalamus	R	L	rest	
+10254	Right-reticular_nucleus_of_thalamus	R	R	rest	
+255	Left-central_part_of_ventromedial_hypothalamic_nucleus	VMHc	L	=	
+10255	Right-central_part_of_ventromedial_hypothalamic_nucleus	VMHc	R	=	
+256	Left-tuberomammillary_nucleus	TM	L	=	
+10256	Right-tuberomammillary_nucleus	TM	R	=	
+268	Left-lateral_tuberal_nuclei	LT	L	=	
+10268	Right-lateral_tuberal_nuclei	LT	R	=	
+274	Left-ventral_medial_nucleus_of_thalamus	VM	L	=	
+10274	Right-ventral_medial_nucleus_of_thalamus	VM	R	=	
+275	Left-posterior_hypothalamic_nucleus	PHN	L	=	
+10275	Right-posterior_hypothalamic_nucleus	PHN	R	=	
+276	Left-mammillothalamic_tract	mtt	L	=	
+10276	Right-mammillothalamic_tract	mtt	R	=	
+277	Left-medial_subdivision_of_central_nucleus	CEm	L	=	
+10277	Right-medial_subdivision_of_central_nucleus	CEm	R	=	
+278	Left-lateral_subdivision_of_central_nucleus	CEl	L	=	
+10278	Right-lateral_subdivision_of_central_nucleus	CEl	R	=	
+279	Left-rostral_subdivision_of_medial_nucleus	MeR	L	=	
+10279	Right-rostral_subdivision_of_medial_nucleus	MeR	R	=	
+282	Left-magnocellular_(medial)_division_of_md	MDm	L	rest	
+10282	Right-magnocellular_(medial)_division_of_md	MDm	R	rest	
+283	Left-magnocellular_division_of_va	VAmc	L	=	
+10283	Right-magnocellular_division_of_va	VAmc	R	=	
+284	Left-central_medial_nucleus_of_thalamus	CeM	L	=	
+10284	Right-central_medial_nucleus_of_thalamus	CeM	R	=	
+285	Left-paracentral_nucleus_of_thalamus	PC	L	=	
+10285	Right-paracentral_nucleus_of_thalamus	PC	R	=	
+286	Left-intermediodorsal__nucleus_of_thalamus	IMD	L	=	
+10286	Right-intermediodorsal__nucleus_of_thalamus	IMD	R	=	
+295	Left-amygdalostriatal_transition_area	ASTA	L	=	
+10295	Right-amygdalostriatal_transition_area	ASTA	R	=	
+297	Left-lateral__hypothalamic_area__posterior_part	LHAp	L	=	
+10297	Right-lateral__hypothalamic_area__posterior_part	LHAp	R	=	
+298	Left-mammillary_peduncle	mp	L	=	
+10298	Right-mammillary_peduncle	mp	R	=	
+301	Left-amygdalohippocampal_area	AHA	L	=	
+10301	Right-amygdalohippocampal_area	AHA	R	=	
+303	Left-central_dorsal_nucleus_of_thalamus	CD	L	=	
+10303	Right-central_dorsal_nucleus_of_thalamus	CD	R	=	
+304	Left-supramammillary_nucleus	SUM	L	=	
+10304	Right-supramammillary_nucleus	SUM	R	=	
+305	Left-lateral_part_of_medial_mammillary_nucleus	MMl	L	=	
+10305	Right-lateral_part_of_medial_mammillary_nucleus	MMl	R	=	
+306	Left-medial_part_of_medial_mammillary_nucleus	MMm	L	=	
+10306	Right-medial_part_of_medial_mammillary_nucleus	MMm	R	=	
+307	Left-basal_division_of_medial_mammillary_nucleus	MMb	L	=	
+10307	Right-basal_division_of_medial_mammillary_nucleus	MMb	R	=	
+308	Left-lateral_mammillary_nucleus	LM	L	=	
+10308	Right-lateral_mammillary_nucleus	LM	R	=	
+309	Left-lenticular_fasciculus	lf	L	=	
+10309	Right-lenticular_fasciculus	lf	R	=	
+310	Left-substantia_nigra__reticular_part	SNR	L	=	
+10310	Right-substantia_nigra__reticular_part	SNR	R	=	
+312	Left-central_part_of_medial_division_of_md	MDmc	L	=	
+10312	Right-central_part_of_medial_division_of_md	MDmc	R	=	
+313	Left-parvocellular_(central)_division_of_md	MDc	L	=	
+10313	Right-parvocellular_(central)_division_of_md	MDc	R	=	
+314	Left-rostral_division_of_vl	VLR	L	=	
+10314	Right-rostral_division_of_vl	VLR	R	=	
+315	Left-medial_portion_of_sth	STHm	L	=	
+10315	Right-medial_portion_of_sth	STHm	R	=	
+316	Left-laterodorsal_portion_of_sth	STHld	L	=	
+10316	Right-laterodorsal_portion_of_sth	STHld	R	=	
+320	Left-amygdalohippocampal_transition_area	AHTA	L	=	
+10320	Right-amygdalohippocampal_transition_area	AHTA	R	=	
+321	Left-lateroventral_portion_of_sth	STHlv	L	=	
+10321	Right-lateroventral_portion_of_sth	STHlv	R	=	
+322	Left-thalamic_fasciculus	thf	L	=	
+10322	Right-thalamic_fasciculus	thf	R	=	
+326	Left-uncal_subiculum	S-U	L	=	
+10326	Right-uncal_subiculum	S-U	R	=	
+339	Left-stratum_lacunosum-moleculare_of_uncal_ca1	CA1Uslm	L	=	
+10339	Right-stratum_lacunosum-moleculare_of_uncal_ca1	CA1Uslm	R	=	
+340	Left-stratum_radiatum_of_uncal_ca1	CA1Usr	L	=	
+10340	Right-stratum_radiatum_of_uncal_ca1	CA1Usr	R	=	
+341	Left-stratum_pyramidale_of_uncal_ca1	CA1Usp	L	=	
+10341	Right-stratum_pyramidale_of_uncal_ca1	CA1Usp	R	=	
+342	Left-stratum_oriens_of_uncal_ca1	CA1Uso	L	=	
+10342	Right-stratum_oriens_of_uncal_ca1	CA1Uso	R	=	
+343	Left-stratum_lacunosum-moleculare_of_rostral_ca1	CA1Rslm	L	=	
+10343	Right-stratum_lacunosum-moleculare_of_rostral_ca1	CA1Rslm	R	=	
+344	Left-stratum_radiatum_of_rostral_ca1	CA1Rsr	L	=	
+10344	Right-stratum_radiatum_of_rostral_ca1	CA1Rsr	R	=	
+345	Left-stratum_pyramidale_of_rostral_ca1	CA1Rsp	L	=	
+10345	Right-stratum_pyramidale_of_rostral_ca1	CA1Rsp	R	=	
+346	Left-stratum_oriens_of_rostral_ca1	CA1Rso	L	=	
+10346	Right-stratum_oriens_of_rostral_ca1	CA1Rso	R	=	
+347	Left-rostral_subiculum	S-R	L	=	
+10347	Right-rostral_subiculum	S-R	R	=	
+349	Left-posteroventral_putamen	PuPV	L	=	
+10349	Right-posteroventral_putamen	PuPV	R	=	
+350	Left-dorsal_subdivision_of_vlc	VLCd	L	=	
+10350	Right-dorsal_subdivision_of_vlc	VLCd	R	=	
+352	Left-substantia_nigra__compact_part	SNC	L	=	
+10352	Right-substantia_nigra__compact_part	SNC	R	=	
+354	Left-alveus	alv	L	=	
+10354	Right-alveus	alv	R	=	
+364	Left-molecular_layer_of_uncal_dentate_gyrus	DGUmo	L	=	
+10364	Right-molecular_layer_of_uncal_dentate_gyrus	DGUmo	R	=	
+365	Left-granular_layer_of_uncal_dentate_gyrus	DGUgr	L	=	
+10365	Right-granular_layer_of_uncal_dentate_gyrus	DGUgr	R	=	
+367	Left-polyform_layer_of_uncal_dentate_gyrus	DGUpf	L	=	
+10367	Right-polyform_layer_of_uncal_dentate_gyrus	DGUpf	R	=	
+368	Left-stratum_lacunosum-moleculare_of_uncal_ca2	CA2Uslm	L	=	
+10368	Right-stratum_lacunosum-moleculare_of_uncal_ca2	CA2Uslm	R	=	
+369	Left-stratum_radiatum_of_uncal_ca2	CA2Usr	L	=	
+10369	Right-stratum_radiatum_of_uncal_ca2	CA2Usr	R	=	
+370	Left-stratum_pyramidale_of_uncal_ca2	CA2Usp	L	=	
+10370	Right-stratum_pyramidale_of_uncal_ca2	CA2Usp	R	=	
+371	Left-stratum_oriens_of_uncal_ca2	CA2Uso	L	=	
+10371	Right-stratum_oriens_of_uncal_ca2	CA2Uso	R	=	
+372	Left-stratum_lacunosum-moleculare_of_uncal_ca3	CA3Uslm	L	=	
+10372	Right-stratum_lacunosum-moleculare_of_uncal_ca3	CA3Uslm	R	=	
+373	Left-stratum_lucidum__of_uncal_ca3	CA3Usl	L	=	
+10373	Right-stratum_lucidum__of_uncal_ca3	CA3Usl	R	=	
+374	Left-stratum_pyramidale_of_uncal_ca3	CA3Usp	L	=	
+10374	Right-stratum_pyramidale_of_uncal_ca3	CA3Usp	R	=	
+375	Left-stratum_oriens_of_uncal_ca3	CA3Uso	L	=	
+10375	Right-stratum_oriens_of_uncal_ca3	CA3Uso	R	=	
+377	Left-lateral_nucleus	La	L	=	
+10377	Right-lateral_nucleus	La	R	=	
+378	Left-lateral_dorsal_nucleus_of_thalamus	LD	L	=	
+10378	Right-lateral_dorsal_nucleus_of_thalamus	LD	R	=	
+379	Left-densocelllular_(paralamellar)_division_of_md	MDd	L	=	
+10379	Right-densocelllular_(paralamellar)_division_of_md	MDd	R	=	
+380	Left-multiform_(lateral)_division_of_md	MDl	L	=	
+10380	Right-multiform_(lateral)_division_of_md	MDl	R	=	
+381	Left-ventral_subdivision_of_vlc	VLCv	L	=	
+10381	Right-ventral_subdivision_of_vlc	VLCv	R	=	
+382	Left-medial_subdivision_of_vlc_(area_x)	VLCx	L	=	
+10382	Right-medial_subdivision_of_vlc_(area_x)	VLCx	R	=	
+384	Left-midbrain_(mesencephalon)	M	L	rest	
+10384	Right-midbrain_(mesencephalon)	M	R	rest	
+385	Left-red_nucleus	RN	L	=	
+10385	Right-red_nucleus	RN	R	=	
+393	Left-tail_of_caudate	CaT	L	=	
+10393	Right-tail_of_caudate	CaT	R	=	
+394	Left-rostral_division_of_ventral_posterior_lateral_nucleus	VPLr	L	=	
+10394	Right-rostral_division_of_ventral_posterior_lateral_nucleus	VPLr	R	=	
+395	Left-parvocellular_division_of_vpm	VPMpc	L	=	
+10395	Right-parvocellular_division_of_vpm	VPMpc	R	=	
+396	Left-lateral_division_of_centromedian_nucleus_of_thalamus	CMl	L	=	
+10396	Right-lateral_division_of_centromedian_nucleus_of_thalamus	CMl	R	=	
+397	Left-medial_division_of_centromedian_nucleus_of_thalamus	CMm	L	=	
+10397	Right-medial_division_of_centromedian_nucleus_of_thalamus	CMm	R	=	
+398	Left-parafascicular_nucleus_of_thalamus	Pf	L	=	
+10398	Right-parafascicular_nucleus_of_thalamus	Pf	R	=	
+399	Left-periventricular_area_of_thalamus	PeVA	L	=	
+10399	Right-periventricular_area_of_thalamus	PeVA	R	=	
+400	Left-nucleus_of_the_field_of_forel	FF	L	=	
+10400	Right-nucleus_of_the_field_of_forel	FF	R	=	
+404	Left-molecular_layer_of_rostral_dentate_gyrus	DGRmo	L	=	
+10404	Right-molecular_layer_of_rostral_dentate_gyrus	DGRmo	R	=	
+405	Left-granular_layer_of_rostral_dentate_gyrus	DGRgr	L	=	
+10405	Right-granular_layer_of_rostral_dentate_gyrus	DGRgr	R	=	
+407	Left-polyform_layer_of_rostral_dentate_gyrus	DGRpf	L	=	
+10407	Right-polyform_layer_of_rostral_dentate_gyrus	DGRpf	R	=	
+408	Left-stratum_lacunosum-moleculare_of_rostral_ca2	CA2Rslm	L	=	
+10408	Right-stratum_lacunosum-moleculare_of_rostral_ca2	CA2Rslm	R	=	
+409	Left-stratum_radiatum_of_rostral_ca2	CA2Rsr	L	=	
+10409	Right-stratum_radiatum_of_rostral_ca2	CA2Rsr	R	=	
+410	Left-stratum_pyramidale_of_rostral_ca2	CA2Rsp	L	=	
+10410	Right-stratum_pyramidale_of_rostral_ca2	CA2Rsp	R	=	
+411	Left-stratum_oriens_of_rostral_ca2	CA2Rso	L	=	
+10411	Right-stratum_oriens_of_rostral_ca2	CA2Rso	R	=	
+412	Left-fasciculus_retroflexus_(habenuno-interpeduncular_tract)	fr	L	=	
+10412	Right-fasciculus_retroflexus_(habenuno-interpeduncular_tract)	fr	R	=	
+414	Left-pontine_nucleus	PN	L	=	
+10414	Right-pontine_nucleus	PN	R	=	
+418	Left-stratum_lacunosum-moleculare_of_rostral_ca3	CA3Rslm	L	=	
+10418	Right-stratum_lacunosum-moleculare_of_rostral_ca3	CA3Rslm	R	=	
+419	Left-stratum_lucidum__of_rostral_ca3	CA3Rsl	L	=	
+10419	Right-stratum_lucidum__of_rostral_ca3	CA3Rsl	R	=	
+420	Left-stratum_pyramidale_of_rostral_ca3	CA3Rsp	L	=	
+10420	Right-stratum_pyramidale_of_rostral_ca3	CA3Rsp	R	=	
+421	Left-stratum_oriens_of_rostral_ca3	CA3Rso	L	=	
+10421	Right-stratum_oriens_of_rostral_ca3	CA3Rso	R	=	
+422	Left-pyramidal_cells_of_uncal_ca4	CA4Upy	L	=	
+10422	Right-pyramidal_cells_of_uncal_ca4	CA4Upy	R	=	
+423	Left-ventral_posterior_medial_nucleus	VPM	L	rest	
+10423	Right-ventral_posterior_medial_nucleus	VPM	R	rest	
+424	Left-ventral_posterior_inferior_nucleus	VPI	L	=	
+10424	Right-ventral_posterior_inferior_nucleus	VPI	R	=	
+425	Left-lateral_division_of_central_lateral_nucleus	CLl	L	=	
+10425	Right-lateral_division_of_central_lateral_nucleus	CLl	R	=	
+426	Left-subparafascicular_nucleus_of_thalamus	SPf	L	=	
+10426	Right-subparafascicular_nucleus_of_thalamus	SPf	R	=	
+430	Left-lateral_habenular_nucleus	LHN	L	=	
+10430	Right-lateral_habenular_nucleus	LHN	R	=	
+432	Left-pyramidal_cells_of_rostral_ca4	CA4Rpy	L	=	
+10432	Right-pyramidal_cells_of_rostral_ca4	CA4Rpy	R	=	
+433	Left-parasubthalamic_nucleus	PSTh	L	=	
+10433	Right-parasubthalamic_nucleus	PSTh	R	=	
+435	Left-ventral_tegmental_area	VTA	L	=	
+10435	Right-ventral_tegmental_area	VTA	R	=	
+441	Left-lateral_posterior_nucleus_of_thalamus	LP	L	=	
+10441	Right-lateral_posterior_nucleus_of_thalamus	LP	R	=	
+442	Left-basal_ventral_medial_nucleus	VMb	L	=	
+10442	Right-basal_ventral_medial_nucleus	VMb	R	=	
+443	Left-dorsal_division_of_central_lateral_nucleus	CLs	L	=	
+10443	Right-dorsal_division_of_central_lateral_nucleus	CLs	R	=	
+444	Left-medial_habenular_nucleus	MHN	L	=	
+10444	Right-medial_habenular_nucleus	MHN	R	=	
+451	Left-interstitial_nucleus_of_cajal	InC	L	=	
+10451	Right-interstitial_nucleus_of_cajal	InC	R	=	
+454	Left-anterior_nucleus_of_pulvinar	Pulr	L	=	
+10454	Right-anterior_nucleus_of_pulvinar	Pulr	R	=	
+458	Left-caudal_division_of_ventral_posterior_lateral_nucleus	VPLc	L	=	
+10458	Right-caudal_division_of_ventral_posterior_lateral_nucleus	VPLc	R	=	
+461	Left-fimbria	fim	L	=	
+10461	Right-fimbria	fim	R	=	
+465	Left-periaqueductal_gray_substance	PAG	L	=	
+10465	Right-periaqueductal_gray_substance	PAG	R	=	
+478	Left-posterior_nucleus_of_thalamus	Po	L	=	
+10478	Right-posterior_nucleus_of_thalamus	Po	R	=	
+479	Left-centromedian_nucleus_of_thalamus	CM	L	rest	
+10479	Right-centromedian_nucleus_of_thalamus	CM	R	rest	
+484	Left-dorsal_lateral_geniculate_nucleus	DLG	L	=	
+10484	Right-dorsal_lateral_geniculate_nucleus	DLG	R	=	
+492	Left-limitans_nucleus	Lim	L	=	
+10492	Right-limitans_nucleus	Lim	R	=	
+493	Left-habenular_commissure	hac	L	=	
+10493	Right-habenular_commissure	hac	R	=	
+496	Left-pretectal_region	PTR	L	=	
+10496	Right-pretectal_region	PTR	R	=	
+498	Left-peripeduncular_nucleus	PP	L	=	
+10498	Right-peripeduncular_nucleus	PP	R	=	
+504	Left-dorsal_medial_geniculate_nucleus	DMG	L	=	
+10504	Right-dorsal_medial_geniculate_nucleus	DMG	R	=	
+506	Left-pineal_body	Pin	L	=	
+10506	Right-pineal_body	Pin	R	=	
+508	Left-medial_nucleus_of_pulvinar	Pulm	L	=	
+10508	Right-medial_nucleus_of_pulvinar	Pulm	R	=	
+510	Left-magnocellular_(medial)_nucleus	MMG	L	=	
+10510	Right-magnocellular_(medial)_nucleus	MMG	R	=	
+512	Left-suprageniculate_nucleus_of_thalamus	SGN	L	=	
+10512	Right-suprageniculate_nucleus_of_thalamus	SGN	R	=	
+517	Left-lateral_nucleus_of_pulvinar	Pull	L	=	
+10517	Right-lateral_nucleus_of_pulvinar	Pull	R	=	
+519	Left-inferior_nucleus_of_pulvinar	Puli	L	=	
+10519	Right-inferior_nucleus_of_pulvinar	Puli	R	=	
+521	Left-dorsal_raphe_nucleus	DR	L	=	
+10521	Right-dorsal_raphe_nucleus	DR	R	=	
+531	Left-superior_cerebellar_peduncle_(brachium_conjunctivum)	scp	L	=	
+10531	Right-superior_cerebellar_peduncle_(brachium_conjunctivum)	scp	R	=	
+541	Left-central_nucleus_of_inferior_colliculus	CIC	L	=	
+10541	Right-central_nucleus_of_inferior_colliculus	CIC	R	=	
+558	Left-molecular_layer_of_caudal_dentate_gyrus	DGCmo	L	=	
+10558	Right-molecular_layer_of_caudal_dentate_gyrus	DGCmo	R	=	
+559	Left-granular_layer_of_caudal_dentate_gyrus	DGCgr	L	=	
+10559	Right-granular_layer_of_caudal_dentate_gyrus	DGCgr	R	=	
+561	Left-polyform_layer_of_caudal_dentate_gyrus	DGCpf	L	=	
+10561	Right-polyform_layer_of_caudal_dentate_gyrus	DGCpf	R	=	
+562	Left-stratum_lacunosum-moleculare_of_caudal_ca1	CA1Cslm	L	=	
+10562	Right-stratum_lacunosum-moleculare_of_caudal_ca1	CA1Cslm	R	=	
+563	Left-stratum_radiatum_of_caudal_ca1	CA1Csr	L	=	
+10563	Right-stratum_radiatum_of_caudal_ca1	CA1Csr	R	=	
+564	Left-stratum_pyramidale_of_caudal_ca1	CA1Csp	L	=	
+10564	Right-stratum_pyramidale_of_caudal_ca1	CA1Csp	R	=	
+565	Left-stratum_oriens_of_caudal_ca1	CA1Cso	L	=	
+10565	Right-stratum_oriens_of_caudal_ca1	CA1Cso	R	=	
+566	Left-stratum_lacunosum-moleculare_of_caudal_ca2	CA2Cslm	L	=	
+10566	Right-stratum_lacunosum-moleculare_of_caudal_ca2	CA2Cslm	R	=	
+567	Left-stratum_radiatum_of_caudal_ca2	CA2Csr	L	=	
+10567	Right-stratum_radiatum_of_caudal_ca2	CA2Csr	R	=	
+568	Left-stratum_pyramidale_of_caudal_ca2	CA2Csp	L	=	
+10568	Right-stratum_pyramidale_of_caudal_ca2	CA2Csp	R	=	
+569	Left-stratum_oriens_of_caudal_ca2	CA2Cso	L	=	
+10569	Right-stratum_oriens_of_caudal_ca2	CA2Cso	R	=	
+571	Left-stratum_lacunosum-moleculare_of_caudal_ca3	CA3Cslm	L	=	
+10571	Right-stratum_lacunosum-moleculare_of_caudal_ca3	CA3Cslm	R	=	
+572	Left-stratum_lucidum__of_caudal_ca3	CA3Csl	L	=	
+10572	Right-stratum_lucidum__of_caudal_ca3	CA3Csl	R	=	
+573	Left-stratum_pyramidale_of_caudal_ca3	CA3Csp	L	=	
+10573	Right-stratum_pyramidale_of_caudal_ca3	CA3Csp	R	=	
+574	Left-stratum_oriens_of_caudal_ca3	CA3Cso	L	=	
+10574	Right-stratum_oriens_of_caudal_ca3	CA3Cso	R	=	
+575	Left-pyramidal_cells_of_caudal_ca4	CA4Cpy	L	=	
+10575	Right-pyramidal_cells_of_caudal_ca4	CA4Cpy	R	=	
+576	Left-caudal_subiculum	S-C	L	=	
+10576	Right-caudal_subiculum	S-C	R	=	
+578	Left-pulvinar_of_thalamus	Pul	L	rest	
+10578	Right-pulvinar_of_thalamus	Pul	R	rest	
+580	Left-pons	Pn	L	rest	
+10580	Right-pons	Pn	R	rest	
+595	Left-molecular_layer_of_pva	PVAm	L	=	
+10595	Right-molecular_layer_of_pva	PVAm	R	=	
+597	Left-granular_cell_layer_of_pva	PVAg	L	=	
+10597	Right-granular_cell_layer_of_pva	PVAg	R	=	
+611	Left-white_matter_of_hindbrain	HWM	L	rest	
+10611	Right-white_matter_of_hindbrain	HWM	R	rest	
+654	Left-inferior_olive__principal_nucleus	IOPr	L	=	
+10654	Right-inferior_olive__principal_nucleus	IOPr	R	=	
+662	Left-myelencephalon_(medulla_oblongata)	Mo	L	rest	
+10662	Right-myelencephalon_(medulla_oblongata)	Mo	R	rest	
+666	Left-facial_nucleus	7N	L	=	
+10666	Right-facial_nucleus	7N	R	=	
+687	Left-solitary_tract	sol	L	=	
+10687	Right-solitary_tract	sol	R	=	
+697	Left-inferior_cerebellar_peduncle	icp	L	=	
+10697	Right-inferior_cerebellar_peduncle	icp	R	=	
+715	Left-fastigial_(medial)_nucleus	Fas	L	=	
+10715	Right-fastigial_(medial)_nucleus	Fas	R	=	
+721	Left-dentate_(lateral)_nucleus	DT	L	=	
+10721	Right-dentate_(lateral)_nucleus	DT	R	=	
+751	Left-medial_interpositus_(globose)_nucleus	InPM	L	=	
+10751	Right-medial_interpositus_(globose)_nucleus	InPM	R	=	
+752	Left-lateral_interpositus_(emboliform)_nucleus	InPL	L	=	
+10752	Right-lateral_interpositus_(emboliform)_nucleus	InPL	R	=	
+765	Left-central_gray_of_medulla_oblongata	MoCG	L	=	
+10765	Right-central_gray_of_medulla_oblongata	MoCG	R	=	
+811	Left-superficial_pulvinar_nucleus	Pul	L	part	
+10811	Right-superficial_pulvinar_nucleus	Pul	R	part	
+813	Left-diffuse_pulvinar_nucleus	Pul	L	part	
+10813	Right-diffuse_pulvinar_nucleus	Pul	R	part	
+843	Left-infundibular_stalk	InF	L	=	
+10843	Right-infundibular_stalk	InF	R	=	
+846	Left-white_matter_of_the_cerebellum	CB	L	part	pas de nœud SB du cervelet chez Allen
+10846	Right-white_matter_of_the_cerebellum	CB	R	part	pas de nœud SB du cervelet chez Allen
+2001	Left-ctx-rh-bankssts	TemL	L	part	cortex Desikan (vestigial dans NextBrain)
+12001	Right-ctx-rh-bankssts	TemL	R	part	cortex Desikan (vestigial dans NextBrain)
+2002	Left-ctx-rh-caudalanteriorcingulate	CgG	L	part	cortex Desikan (vestigial dans NextBrain)
+12002	Right-ctx-rh-caudalanteriorcingulate	CgG	R	part	cortex Desikan (vestigial dans NextBrain)
+2003	Left-ctx-rh-caudalmiddlefrontal	MFG	L	part	cortex Desikan (vestigial dans NextBrain)
+12003	Right-ctx-rh-caudalmiddlefrontal	MFG	R	part	cortex Desikan (vestigial dans NextBrain)
+2005	Left-ctx-rh-cuneus	Cun	L	=	cortex Desikan (vestigial dans NextBrain)
+12005	Right-ctx-rh-cuneus	Cun	R	=	cortex Desikan (vestigial dans NextBrain)
+2006	Left-ctx-rh-entorhinal	APH	L	part	cortex Desikan (vestigial dans NextBrain)
+12006	Right-ctx-rh-entorhinal	APH	R	part	cortex Desikan (vestigial dans NextBrain)
+2007	Left-ctx-rh-fusiform	CeG	L	part	cortex Desikan (vestigial dans NextBrain)
+12007	Right-ctx-rh-fusiform	CeG	R	part	cortex Desikan (vestigial dans NextBrain)
+2008	Left-ctx-rh-inferiorparietal	IPL	L	part	cortex Desikan (vestigial dans NextBrain)
+12008	Right-ctx-rh-inferiorparietal	IPL	R	part	cortex Desikan (vestigial dans NextBrain)
+2009	Left-ctx-rh-inferiortemporal	ITG	L	=	cortex Desikan (vestigial dans NextBrain)
+12009	Right-ctx-rh-inferiortemporal	ITG	R	=	cortex Desikan (vestigial dans NextBrain)
+2010	Left-ctx-rh-isthmuscingulate	IsCPH	L	=	cortex Desikan (vestigial dans NextBrain)
+12010	Right-ctx-rh-isthmuscingulate	IsCPH	R	=	cortex Desikan (vestigial dans NextBrain)
+2011	Left-ctx-rh-lateraloccipital	OccL	L	part	cortex Desikan (vestigial dans NextBrain)
+12011	Right-ctx-rh-lateraloccipital	OccL	R	part	cortex Desikan (vestigial dans NextBrain)
+2012	Left-ctx-rh-lateralorbitofrontal	FroL	L	part	cortex Desikan (vestigial dans NextBrain)
+12012	Right-ctx-rh-lateralorbitofrontal	FroL	R	part	cortex Desikan (vestigial dans NextBrain)
+2013	Left-ctx-rh-lingual	LiG	L	=	cortex Desikan (vestigial dans NextBrain)
+12013	Right-ctx-rh-lingual	LiG	R	=	cortex Desikan (vestigial dans NextBrain)
+2014	Left-ctx-rh-medialorbitofrontal	FroL	L	part	cortex Desikan (vestigial dans NextBrain)
+12014	Right-ctx-rh-medialorbitofrontal	FroL	R	part	cortex Desikan (vestigial dans NextBrain)
+2015	Left-ctx-rh-middletemporal	MTG	L	=	cortex Desikan (vestigial dans NextBrain)
+12015	Right-ctx-rh-middletemporal	MTG	R	=	cortex Desikan (vestigial dans NextBrain)
+2016	Left-ctx-rh-parahippocampal	PHG	L	part	cortex Desikan (vestigial dans NextBrain)
+12016	Right-ctx-rh-parahippocampal	PHG	R	part	cortex Desikan (vestigial dans NextBrain)
+2017	Left-ctx-rh-paracentral	CeG	L	part	cortex Desikan (vestigial dans NextBrain)
+12017	Right-ctx-rh-paracentral	CeG	R	part	cortex Desikan (vestigial dans NextBrain)
+2018	Left-ctx-rh-parsopercularis	IFGop	L	=	cortex Desikan (vestigial dans NextBrain)
+12018	Right-ctx-rh-parsopercularis	IFGop	R	=	cortex Desikan (vestigial dans NextBrain)
+2019	Left-ctx-rh-parsorbitalis	IFGor	L	=	cortex Desikan (vestigial dans NextBrain)
+12019	Right-ctx-rh-parsorbitalis	IFGor	R	=	cortex Desikan (vestigial dans NextBrain)
+2020	Left-ctx-rh-parstriangularis	IFGtr	L	=	cortex Desikan (vestigial dans NextBrain)
+12020	Right-ctx-rh-parstriangularis	IFGtr	R	=	cortex Desikan (vestigial dans NextBrain)
+2021	Left-ctx-rh-pericalcarine	OccL	L	part	cortex Desikan (vestigial dans NextBrain)
+12021	Right-ctx-rh-pericalcarine	OccL	R	part	cortex Desikan (vestigial dans NextBrain)
+2022	Left-ctx-rh-postcentral	PoCG	L	=	cortex Desikan (vestigial dans NextBrain)
+12022	Right-ctx-rh-postcentral	PoCG	R	=	cortex Desikan (vestigial dans NextBrain)
+2023	Left-ctx-rh-posteriorcingulate	CgG	L	part	cortex Desikan (vestigial dans NextBrain)
+12023	Right-ctx-rh-posteriorcingulate	CgG	R	part	cortex Desikan (vestigial dans NextBrain)
+2024	Left-ctx-rh-precentral	PrCG	L	=	cortex Desikan (vestigial dans NextBrain)
+12024	Right-ctx-rh-precentral	PrCG	R	=	cortex Desikan (vestigial dans NextBrain)
+2025	Left-ctx-rh-precuneus	PrCun	L	=	cortex Desikan (vestigial dans NextBrain)
+12025	Right-ctx-rh-precuneus	PrCun	R	=	cortex Desikan (vestigial dans NextBrain)
+2026	Left-ctx-rh-rostralanteriorcingulate	CgG	L	part	cortex Desikan (vestigial dans NextBrain)
+12026	Right-ctx-rh-rostralanteriorcingulate	CgG	R	part	cortex Desikan (vestigial dans NextBrain)
+2027	Left-ctx-rh-rostralmiddlefrontal	MFG	L	part	cortex Desikan (vestigial dans NextBrain)
+12027	Right-ctx-rh-rostralmiddlefrontal	MFG	R	part	cortex Desikan (vestigial dans NextBrain)
+2028	Left-ctx-rh-superiorfrontal	SFG	L	=	cortex Desikan (vestigial dans NextBrain)
+12028	Right-ctx-rh-superiorfrontal	SFG	R	=	cortex Desikan (vestigial dans NextBrain)
+2029	Left-ctx-rh-superiorparietal	SPL	L	=	cortex Desikan (vestigial dans NextBrain)
+12029	Right-ctx-rh-superiorparietal	SPL	R	=	cortex Desikan (vestigial dans NextBrain)
+2030	Left-ctx-rh-superiortemporal	STG	L	=	cortex Desikan (vestigial dans NextBrain)
+12030	Right-ctx-rh-superiortemporal	STG	R	=	cortex Desikan (vestigial dans NextBrain)
+2031	Left-ctx-rh-supramarginal	SMG	L	=	cortex Desikan (vestigial dans NextBrain)
+12031	Right-ctx-rh-supramarginal	SMG	R	=	cortex Desikan (vestigial dans NextBrain)
+2032	Left-ctx-rh-frontalpole	FP	L	=	cortex Desikan (vestigial dans NextBrain)
+12032	Right-ctx-rh-frontalpole	FP	R	=	cortex Desikan (vestigial dans NextBrain)
+2033	Left-ctx-rh-temporalpole	TP	L	=	cortex Desikan (vestigial dans NextBrain)
+12033	Right-ctx-rh-temporalpole	TP	R	=	cortex Desikan (vestigial dans NextBrain)
+2034	Left-ctx-rh-transversetemporal	TTG	L	=	cortex Desikan (vestigial dans NextBrain)
+12034	Right-ctx-rh-transversetemporal	TTG	R	=	cortex Desikan (vestigial dans NextBrain)
+2035	Left-ctx-rh-insula	InL	L	=	cortex Desikan (vestigial dans NextBrain)
+12035	Right-ctx-rh-insula	InL	R	=	cortex Desikan (vestigial dans NextBrain)
