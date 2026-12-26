@@ -52,13 +52,33 @@ def grid_points(shape: Sequence[int], device=None) -> torch.Tensor:
 
 
 def sample_at(field: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
-    """Trilinear value of a (D,H,W) map at continuous voxel coordinates (3, ...) (border padding)."""
+    """Trilinear value of a (D,H,W) map at continuous voxel coordinates (3, ...) (border padding).
+    Infinite values (distances beyond their cap) are taken as +-(2 max|finite| + 1): just beyond the
+    cap, so that they interpolate neither to NaN nor to large values through rounding weights."""
+    fin = torch.isfinite(field)
+    if not fin.all():
+        big = 2 * float(field[fin].abs().max()) + 1 if fin.any() else 1.0
+        field = torch.nan_to_num(field.float(), posinf=big, neginf=-big)
     shp = field.shape
     pts = points.to(field.device, torch.float32)
     n = [2 * pts[a] / max(shp[a] - 1, 1) - 1 for a in range(3)]
     g = torch.stack(n[::-1], dim=-1).reshape(1, -1, 1, 1, 3)
     out = F.grid_sample(field.float()[None, None], g, mode="bilinear", padding_mode="border", align_corners=True)
     return out.reshape(points.shape[1:])
+
+
+def points_mm(points: torch.Tensor, center_vox, spacing) -> torch.Tensor:
+    """Offsets in mm from ``center_vox`` of voxel coordinates ``points`` (3, ...) (cf. :func:`offsets_mm`)."""
+    shp = (3,) + (1,) * (points.dim() - 1)
+    c = torch.tensor([float(v) for v in center_vox], device=points.device).view(shp)
+    sp = torch.tensor([float(v) for v in spacing], device=points.device).view(shp)
+    return (points - c) * sp
+
+
+def level_support(level: torch.Tensor) -> torch.Tensor:
+    """Work voxels within one voxel of ``level > 0``: where a layer painted from its exact level needs
+    labels (the per-label interpolation only paints next to labelled work voxels)."""
+    return F.max_pool3d((level > 0).float()[None, None], 3, 1, 1)[0, 0] > 0
 
 
 def ellipsoid_level_at(points: torch.Tensor, center_vox, radii_mm, spacing,

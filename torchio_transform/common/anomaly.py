@@ -145,7 +145,8 @@ class AnomalyTransform(tio.Transform):
     paint_level : the transforms that support it give each layer its continuous level (shape
         level, edema distance...): the extent painted at full resolution is the zero level of the
         up-sampled level, and the tissue restriction is applied on the full-resolution healthy
-        labels (instead of up-sampling the binary mask of the work grid).
+        labels (instead of up-sampling the binary mask of the work grid). Supported by
+        PushingAnomaly, MSLesions, StrokeLesion, PeriventricularLesions and WMHyperintensities.
     """
 
     def __init__(

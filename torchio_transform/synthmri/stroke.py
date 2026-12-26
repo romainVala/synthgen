@@ -27,7 +27,7 @@ import torch
 from ..common.anomaly import AnomalyTransform, dispatch_generate, preset_init, bernoulli, draw_range
 from ..common.deferred import Layer
 from ..common.fields import distance_to_capped, gaussian_blur, gaussian_random_field, mm_to_vox
-from ..common.shapes import draw_shape, inner_distance, offsets_mm
+from ..common.shapes import draw_shape, inner_distance, grid_points, level_support, offsets_mm, points_mm, sample_at
 from ..common.warp import anchored_velocity, finalize, fixed_region_weight
 from .ms import HOST_GROUPS, MS_GROUPS
 
@@ -112,14 +112,18 @@ class StrokeLesion(AnomalyTransform):
         return gaussian_random_field(shape, mm_to_vox(size_mm, spacing), device=self.device, generator=gen)[0, 0]
 
     def _gate(self, support, spacing, gen, info, size_mm=4.0):
+        """Support kept where a GRF exceeds its quantile, and the gate level (GRF - threshold,
+        interpolated) as a function of crop voxel coordinates (None if not gated)."""
         keep = draw_range(self.keep_frac, gen)
         g = self._grf(support.shape, size_mm, spacing, gen)
         v = g[support]
+        gate_fn = None
         if v.numel() > 27:
             thr = float(torch.quantile(v.float()[:500000], 1 - keep))
             support = support & (g >= thr)
+            gate_fn = lambda p: sample_at(g, p) - thr  # noqa: E731
         info["keep"] = round(keep, 2)
-        return support
+        return support, gate_fn
 
     def lacune(self, lab, spacing, gen, info):
         T = self.table
@@ -130,10 +134,11 @@ class StrokeLesion(AnomalyTransform):
         half = [int(math.ceil((3 * R + 3) / sp)) for sp in spacing]
         box, lo = self.crop_box(center, half, lab.shape)
         cshape = tuple(b.stop - b.start for b in box)
-        level, sinfo = draw_shape({"deformed_ellipsoid": 0.5, "grf_blob": 0.5}, cshape,
-                                  [c - l for c, l in zip(center, lo)], R, spacing, gen=gen, device=self.device)
+        res = draw_shape({"deformed_ellipsoid": 0.5, "grf_blob": 0.5}, cshape, [c - l for c, l in zip(center, lo)],
+                         R, spacing, gen=gen, device=self.device, exact=self.paint_level)
+        level, sinfo = res[:2]
         info.update({"radius_mm": round(R, 2), "center_vox": list(center), "shape": sinfo["shape"]})
-        return level > 0, box, lo
+        return level, (res[2] if self.paint_level else None), box, lo
 
     def wedge(self, lab, spacing, gen, info):
         T = self.table
@@ -164,23 +169,27 @@ class StrokeLesion(AnomalyTransform):
         half = [int(math.ceil((max(L, rmax) + 5) / sp)) for sp in spacing]
         box, lo = self.crop_box(apex, half, lab.shape)
         cshape = tuple(b.stop - b.start for b in box)
-        x = offsets_mm(cshape, [a - l for a, l in zip(apex, lo)], spacing, self.device)
-        along = (x * axis.view(3, 1, 1, 1)).sum(0)
-        perp = (x.pow(2).sum(0) - along ** 2).clamp(min=0).sqrt()
+        a_loc = [a - l for a, l in zip(apex, lo)]
         irr = self._grf(cshape, max(rmax / 3, 3.0), spacing, gen)
-        # level: positive inside the cone (radial), between apex and reach (+ irregular border)
-        radial = (along * math.tan(ha) - perp) / max(rmax, 1.0)
-        level = torch.minimum(radial + 0.15 * irr, torch.minimum(along / 5.0, (L - along) / 5.0))
+
+        def level_of(x, irr_v):  # positive inside the cone (radial), between apex and reach (+ irregular border)
+            along = torch.einsum("i,i...->...", axis.to(x), x)
+            perp = (x.pow(2).sum(0) - along ** 2).clamp(min=0).sqrt()
+            radial = (along * math.tan(ha) - perp) / max(rmax, 1.0)
+            return torch.minimum(radial + 0.15 * irr_v, torch.minimum(along / 5.0, (L - along) / 5.0))
+        level = level_of(offsets_mm(cshape, a_loc, spacing, self.device), irr)
+        fn = (lambda p: level_of(points_mm(p, a_loc, spacing), sample_at(irr, p))) if self.paint_level else None
         info.update({"apex_vox": list(apex), "length_mm": round(L, 1), "half_angle_deg": round(math.degrees(ha), 1),
                      "center_vox": [int(round(a + float(v) * 0.6 * L / sp)) for a, v, sp in zip(apex, axis, spacing)]})
-        return level > 0, box, lo
+        return level, fn, box, lo
 
     def column(self, lab, spacing, gen, info):
         T = self.table
         gm = T.mask(lab, "GM")
         brain = T.mask(lab, "Cerebrum")
         # cortical points facing the WM
-        start = self.pick_point(gm & (distance_to_capped(T.mask(lab, "WM_cerebral"), spacing, 2.0) <= 1.0), gen)
+        dmax = max(1.0, max(spacing))  # adjacent work voxels at any work spacing
+        start = self.pick_point(gm & (distance_to_capped(T.mask(lab, "WM_cerebral"), spacing, 2 * dmax) <= dmax), gen)
         Lc = draw_range(self.column_length_mm, gen)
         asp = draw_range(self.column_aspect, gen)
         r = max(Lc / (2 * asp), 1.5)
@@ -192,14 +201,18 @@ class StrokeLesion(AnomalyTransform):
         half = [int(math.ceil((Lc + r + 5) / sp)) for sp in spacing]
         box, lo = self.crop_box(start, half, lab.shape)
         cshape = tuple(b.stop - b.start for b in box)
-        x = offsets_mm(cshape, [s - l for s, l in zip(start, lo)], spacing, self.device)
-        along = (x * axis.view(3, 1, 1, 1)).sum(0)
-        perp = (x.pow(2).sum(0) - along ** 2).clamp(min=0).sqrt()
+        s_loc = [s - l for s, l in zip(start, lo)]
         irr = self._grf(cshape, max(r / 2, 2.0), spacing, gen)
-        level = torch.minimum((r - perp) / r + 0.2 * irr, torch.minimum((along + r) / r, (Lc - along) / r))
+
+        def level_of(x, irr_v):
+            along = torch.einsum("i,i...->...", axis.to(x), x)
+            perp = (x.pow(2).sum(0) - along ** 2).clamp(min=0).sqrt()
+            return torch.minimum((r - perp) / r + 0.2 * irr_v, torch.minimum((along + r) / r, (Lc - along) / r))
+        level = level_of(offsets_mm(cshape, s_loc, spacing, self.device), irr)
+        fn = (lambda p: level_of(points_mm(p, s_loc, spacing), sample_at(irr, p))) if self.paint_level else None
         info.update({"start_vox": list(start), "length_mm": round(Lc, 1), "radius_mm": round(r, 1),
                      "center_vox": [int(round(s + float(v) * 0.5 * Lc / sp)) for s, v, sp in zip(start, axis, spacing)]})
-        return level > 0, box, lo
+        return level, fn, box, lo
 
     # ---------------------------------------------------------------- main
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
@@ -213,7 +226,8 @@ class StrokeLesion(AnomalyTransform):
         w = torch.tensor([float(self.modes[k]) for k in names])
         mode = names[int(torch.multinomial(w / w.sum(), 1, generator=gen))]
         info = {"mode": mode}
-        shape_mask, box, lo = getattr(self, mode)(labd, spacing, gen, info)
+        level, level_fn, box, lo = getattr(self, mode)(labd, spacing, gen, info)
+        shape_mask = level > 0
         params.update(info)
         chronic = bernoulli(self.chronic_proba, gen)
         params["stage"] = "chronic" if chronic else "acute"
@@ -231,13 +245,16 @@ class StrokeLesion(AnomalyTransform):
 
         _, healthy = state.view(box)
         healthy = healthy.to(dev)
-        allowed = T.mask(healthy, "Cerebrum") if mode != "lacune" else T.mask(healthy, ["Cerebrum", "Perforator"])
+        allowed_spec = "Cerebrum" if mode != "lacune" else ["Cerebrum", "Perforator"]
+        allowed = T.mask(healthy, allowed_spec)
         m = shape_mask & allowed
+        gate_fn = None
         if mode != "lacune":
             scale = float(info.get("length_mm", info.get("radius_mm", 16.0)))
-            m = self._gate(m, spacing, gen, params, size_mm=max(4.0, scale / 4))
+            m, gate_fn = self._gate(m, spacing, gen, params, size_mm=max(4.0, scale / 4))
         if not m.any():
             m = shape_mask & allowed
+            gate_fn = None
         vals = torch.zeros(m.shape, dtype=torch.int16, device=dev)
         labels_hosts = {}
         hosts = [g for g in HOST_GROUPS if (m & T.mask(healthy, g)).any()]
@@ -264,6 +281,14 @@ class StrokeLesion(AnomalyTransform):
         else:
             vals[m] = self.core_v
             labels_hosts[self.core_v] = hosts
-        state.add_layer(Layer(values=vals.cpu(), offset=tuple(lo), name="stroke"))
+        if self.paint_level:  # extent = exact zero level (shape and gate) at full resolution, tissues at full resolution
+            fn = level_fn if gate_fn is None else (lambda p: torch.minimum(level_fn(p), gate_fn(p)))
+            lev = level if gate_fn is None else torch.minimum(level, gate_fn(grid_points(level.shape, dev)))
+            ext = level_support(lev) & (vals == 0)  # labels just around: the outer label (core or gliosis)
+            vals[ext] = self.gliosis_v if chronic else self.core_v
+            state.add_layer(Layer(values=vals.cpu(), offset=tuple(lo), name="stroke", level=fn,
+                                  only_on=T.ids(allowed_spec)))
+        else:
+            state.add_layer(Layer(values=vals.cpu(), offset=tuple(lo), name="stroke"))
         params["volume_vox"] = int(m.sum())
         groups.append({"type": "stroke", "stage": params["stage"], "labels": labels_hosts})

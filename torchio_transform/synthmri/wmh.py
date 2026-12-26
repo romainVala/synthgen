@@ -63,7 +63,7 @@ class WMHyperintensities(AnomalyTransform):
         self.pv_by_grade = {**PV_BY_GRADE, **{int(k): v for k, v in (pv_by_grade or {}).items()}}
         self.deep_by_grade = {**DEEP_BY_GRADE, **{int(k): v for k, v in (deep_by_grade or {}).items()}}
         self.lesion_label = lesion_label
-        self._common = {"labels_csv": self.labels_csv, "lesion_label": lesion_label}
+        self._common = {"labels_csv": self.labels_csv, "lesion_label": lesion_label, "paint_level": self.paint_level}
 
     def generate(self, state, lab, spacing, gen, params: Dict, groups: List[Dict]):
         if dispatch_generate(self, state, lab, spacing, gen, params, groups):

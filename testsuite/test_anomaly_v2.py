@@ -202,7 +202,17 @@ def test_anomaly_overlap_metrics():
                                   lambda: PushingAnomaly(type="cystic_nodule", work_spacing_mm=2.0, paint_level=True,
                                                          labels_csv=ALLEN_CSV),
                                   lambda: MSLesions(type="classic", work_spacing_mm=2.0, paint_level=True,
-                                                    labels_csv=ALLEN_CSV)])
+                                                    labels_csv=ALLEN_CSV),
+                                  lambda: StrokeLesion(type="lacunar", work_spacing_mm=2.0, paint_level=True,
+                                                       labels_csv=ALLEN_CSV),
+                                  lambda: StrokeLesion(type="territorial", work_spacing_mm=2.0, paint_level=True,
+                                                       chronic_proba=1.0, labels_csv=ALLEN_CSV),
+                                  lambda: StrokeLesion(type="watershed", work_spacing_mm=2.0, paint_level=True,
+                                                       labels_csv=ALLEN_CSV),
+                                  lambda: PeriventricularLesions(work_spacing_mm=2.0, paint_level=True, n_patterns=4,
+                                                                 labels_csv=ALLEN_CSV),
+                                  lambda: WMHyperintensities(type="fazekas3", work_spacing_mm=2.0, paint_level=True,
+                                                             labels_csv=ALLEN_CSV)])
 def test_paint_level_keeps_the_rules(make):
     """Painting from the exact level: same draws (same anomaly labels), healthy volume unchanged by
     the painting, lesion only on the allowed tissues, replay exact."""
@@ -220,3 +230,7 @@ def test_paint_level_keeps_the_rules(make):
     assert torch.equal(again["label"].data, lab)
     if isinstance(t, MSLesions):  # no lesion on the CSF / outside the brain tissues
         assert not mask_of(hl[0], t.table.ids(["CSF", "Ventricles"]))[m].any()
+    allowed = {StrokeLesion: ["Cerebrum", "Perforator"], PeriventricularLesions: "WM_cerebral",
+               WMHyperintensities: "WM"}.get(type(t))
+    if allowed is not None:  # tissues restricted at full resolution
+        assert mask_of(hl[0], t.table.ids(allowed))[m].all()

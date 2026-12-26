@@ -220,3 +220,20 @@ def test_exact_level_paints_the_true_volume(radius):
         vols[mode] = float((out == 5).sum()) / 64
     ref = 4 / 3 * math.pi * radius ** 3
     assert abs(vols["exact"] - ref) / ref < 0.05
+
+
+def test_sample_at_capped_distance():
+    """Capped distances are inf beyond the cap: interpolated, they must neither give NaN nor large
+    values from the rounding weights at the voxel centres."""
+    from torchio_transform.common.fields import distance_to_capped
+    from torchio_transform.common.shapes import grid_points, sample_at
+    m = torch.zeros(20, 20, 20, dtype=torch.bool)
+    m[10, 10, 10] = True
+    d = distance_to_capped(m, (1.0, 1.0, 1.0), 4.0)
+    assert torch.isinf(d).any()
+    on_grid = sample_at(d, grid_points(d.shape))
+    fin = torch.isfinite(d)
+    assert torch.allclose(on_grid[fin], d[fin], atol=1e-3)
+    assert (on_grid[~fin] > 4.0).all()
+    mid = sample_at(d, grid_points(d.shape) + 0.5)
+    assert torch.isfinite(mid).all()
