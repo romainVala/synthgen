@@ -199,6 +199,8 @@ def test_anomaly_overlap_metrics():
 
 @pytest.mark.parametrize("make", [lambda: PushingAnomaly(type="glioblastoma", work_spacing_mm=2.0, paint_level=True,
                                                          labels_csv=ALLEN_CSV),
+                                  lambda: PushingAnomaly(type="glioblastoma", work_spacing_mm=2.0, paint_level=False,
+                                                         labels_csv=ALLEN_CSV),
                                   lambda: PushingAnomaly(type="cystic_nodule", work_spacing_mm=2.0, paint_level=True,
                                                          labels_csv=ALLEN_CSV),
                                   lambda: MSLesions(type="classic", work_spacing_mm=2.0, paint_level=True,

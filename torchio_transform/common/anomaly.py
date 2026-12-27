@@ -147,6 +147,7 @@ class AnomalyTransform(tio.Transform):
         up-sampled level, and the tissue restriction is applied on the full-resolution healthy
         labels (instead of up-sampling the binary mask of the work grid). Supported by
         PushingAnomaly, MSLesions, StrokeLesion, PeriventricularLesions and WMHyperintensities.
+        Default True; False gives the former painting (up-sampled binary mask).
     """
 
     def __init__(
@@ -161,7 +162,7 @@ class AnomalyTransform(tio.Transform):
         fixed: Sequence = ("background", "Head", "Skull"),
         dura_contact_mm: float = 5.0,
         work_spacing_mm: float = 1.0,
-        paint_level: bool = False,
+        paint_level: bool = True,
         **kwargs,
     ):
         if "device" in kwargs:
