@@ -162,34 +162,34 @@ label,Name,label_RL,label_RL_Name,tissueSynth,tissueSynth_Name,tissueRegDil,tiss
 160,L_fornix,80,fornix,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,forebrain
 161,R_white_matter_of_hindbrain,81,white_matter_of_hindbrain,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,5,Cereb_Right,WM,10,WM,hindbrain WM
 162,L_white_matter_of_hindbrain,81,white_matter_of_hindbrain,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,6,Cereb_Left,WM,10,WM,hindbrain WM
-163,R_pretectal_region,82,pretectal_region,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
-164,L_pretectal_region,82,pretectal_region,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
-165,R_midbrain_tegmentum,83,midbrain_tegmentum,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
-166,L_midbrain_tegmentum,83,midbrain_tegmentum,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
+163,R_pretectal_region,82,pretectal_region,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
+164,L_pretectal_region,82,pretectal_region,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
+165,R_midbrain_tegmentum,83,midbrain_tegmentum,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
+166,L_midbrain_tegmentum,83,midbrain_tegmentum,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
 167,R_cerebral_peduncle_crus_cerebri,84,cerebral_peduncle_crus_cerebri,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
 168,L_cerebral_peduncle_crus_cerebri,84,cerebral_peduncle_crus_cerebri,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
 169,R_superior_cerebellar_peduncle_brachium_conjunctivum,85,superior_cerebellar_peduncle_brachium_conjunctivum,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
 170,L_superior_cerebellar_peduncle_brachium_conjunctivum,85,superior_cerebellar_peduncle_brachium_conjunctivum,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
-171,R_basilar_part_of_pons,86,basilar_part_of_pons,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,pons
-172,L_basilar_part_of_pons,86,basilar_part_of_pons,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,pons
-173,R_pontine_tegmentum,87,pontine_tegmentum,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,pons
-174,L_pontine_tegmentum,87,pontine_tegmentum,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,pons
+171,R_basilar_part_of_pons,86,basilar_part_of_pons,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,pons
+172,L_basilar_part_of_pons,86,basilar_part_of_pons,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,pons
+173,R_pontine_tegmentum,87,pontine_tegmentum,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,pons
+174,L_pontine_tegmentum,87,pontine_tegmentum,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,pons
 175,R_pyramidal_part_of_medulla_oblongata,88,pyramidal_part_of_medulla_oblongata,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,medulla
 176,L_pyramidal_part_of_medulla_oblongata,88,pyramidal_part_of_medulla_oblongata,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,medulla
-177,R_tegmentum_of_medulla_oblongata,89,tegmentum_of_medulla_oblongata,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,medulla
-178,L_tegmentum_of_medulla_oblongata,89,tegmentum_of_medulla_oblongata,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,medulla
-179,R_inferior_olive,90,inferior_olive,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,medulla
-180,L_inferior_olive,90,inferior_olive,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,medulla
+177,R_tegmentum_of_medulla_oblongata,89,tegmentum_of_medulla_oblongata,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,medulla
+178,L_tegmentum_of_medulla_oblongata,89,tegmentum_of_medulla_oblongata,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,medulla
+179,R_inferior_olive,90,inferior_olive,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,medulla
+180,L_inferior_olive,90,inferior_olive,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,medulla
 181,R_inferior_cerebellar_peduncle,91,inferior_cerebellar_peduncle,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,5,Cereb_Right,WMCereb,4,WMCereb,cerebellar WM
 182,L_inferior_cerebellar_peduncle,91,inferior_cerebellar_peduncle,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,6,Cereb_Left,WMCereb,4,WMCereb,cerebellar WM
 183,R_middle_cerebellar_peduncle,92,middle_cerebellar_peduncle,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,5,Cereb_Right,WMCereb,4,WMCereb,cerebellar WM
 184,L_middle_cerebellar_peduncle,92,middle_cerebellar_peduncle,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,6,Cereb_Left,WMCereb,4,WMCereb,cerebellar WM
 185,R_optic_radiation,93,optic_radiation,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,forebrain
 186,L_optic_radiation,93,optic_radiation,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,forebrain
-187,R_superior_colliculus,94,superior_colliculus,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
-188,L_superior_colliculus,94,superior_colliculus,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
-189,R_inferior_colliculus,95,inferior_colliculus,24,Brainstem,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
-190,L_inferior_colliculus,95,inferior_colliculus,24,Brainstem,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
+187,R_superior_colliculus,94,superior_colliculus,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
+188,L_superior_colliculus,94,superior_colliculus,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
+189,R_inferior_colliculus,95,inferior_colliculus,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,midbrain
+190,L_inferior_colliculus,95,inferior_colliculus,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,midbrain
 191,R_Brain_optical_track,96,Brain_optical_track,9,WM,2,WM,4,WM,WM,2,WM,1,Right,0,background,1,Brain_TIV,3,Brain_Right,WM,10,WM,forebrain
 192,L_Brain_optical_track,96,Brain_optical_track,9,WM,2,WM,4,WM,WM,2,WM,2,Left,0,background,1,Brain_TIV,4,Brain_Left,WM,10,WM,forebrain
 193,R_anterior_horn_of_lateral_ventricle,97,anterior_horn_of_lateral_ventricle,1,CSF,1,CSF,6,CSF,CSF,1,CSF,1,Right,0,background,1,Brain_TIV,3,Brain_Right,Ventricle1,11,Ventricle1,ventricle
