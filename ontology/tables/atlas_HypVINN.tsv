@@ -1,0 +1,14 @@
+index	name	structure	side	relation	note
+0	background		M	none	
+963	R-C.mammilare	MN	R	=	corps mamillaire
+966	L-C.mammilare	MN	L	=	corps mamillaire
+973	Epiphysis	Pin	M	=	
+976	Tuberal-Region	HTHtub	M	part	région tubérale médiane (éminence médiane)
+977	L-Med-Hypothalamus	HTH	L	part	hypothalamus médian (découpage HypVINN)
+978	L-Lat-Hypothalamus	HTH	L	part	hypothalamus latéral (découpage HypVINN)
+979	L-Ant-Hypothalamus	HTH	L	part	hypothalamus antérieur (découpage HypVINN)
+980	L-Post-Hypothalamus	HTH	L	part	hypothalamus postérieur (découpage HypVINN)
+981	R-Med-Hypothalamus	HTH	R	part	hypothalamus médian (découpage HypVINN)
+982	R-Lat-Hypothalamus	HTH	R	part	hypothalamus latéral (découpage HypVINN)
+983	R-Ant-Hypothalamus	HTH	R	part	hypothalamus antérieur (découpage HypVINN)
+984	R-Post-Hypothalamus	HTH	R	part	hypothalamus postérieur (découpage HypVINN)

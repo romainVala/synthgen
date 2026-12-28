@@ -480,6 +480,8 @@ Tymp	UBERON:0004114	tympanic cavity	MEar	UBERON	UBERON:0004114
 SalG	UBERON:0001829	major salivary gland	Head	UBERON	UBERON:0001829		
 CVert	UBERON:0002413	cervical vertebra	Neck	UBERON	UBERON:0002413		
 BrStem	UBERON:0002298	brainstem	Br	group	UBERON:0002298		M;Pn;Mo;HWM
+FuG	UBERON:0002766	fusiform gyrus	CeG	group	UBERON:0002766		FuGt;FuGo
+PCL	UBERON:0035933	paracentral lobule	CeG	group	UBERON:0035933		PCLr;PCLc
 Patho	SG:Patho	pathology		synthgen			
 MS	SG:MS	multiple sclerosis lesion	Patho	synthgen			
 Tumor	SG:Tumor	tumor	Patho	synthgen			

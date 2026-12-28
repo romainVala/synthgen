@@ -162,6 +162,8 @@ UNMAPPED = {"background", "not_there", "not_there2", "Unknown"}
 # acronyme, id, nom, parent (pour l'affichage), membres
 GROUP_NODES = [
     ("BrStem", "UBERON:0002298", "brainstem", "Br", "M;Pn;Mo;HWM"),
+    ("FuG", "UBERON:0002766", "fusiform gyrus", "CeG", "FuGt;FuGo"),
+    ("PCL", "UBERON:0035933", "paracentral lobule", "CeG", "PCLr;PCLc"),
 ]
 
 # ---------------------------------------------------------------- FreeSurfer aseg : nom sans Left-/Right- -> nœud
@@ -380,8 +382,9 @@ def main():
         assert acr not in allen, f"acronyme {acr} déjà pris par Allen"
         struct.append(dict(acronym=acr, id=uid, name=name, parent=parent, source="UBERON", uberon=uid, color=""))
     for acr, uid, name, parent, members in GROUP_NODES:
-        assert uber_names.get(uid) == name, (uid, uber_names.get(uid), name)
-        struct.append(dict(acronym=acr, id=uid, name=name, parent=parent, source="group", uberon=uid, color="",
+        uberon = uid if uid.startswith("UBERON:") else ""
+        assert not uberon or uber_names.get(uid) == name, (uid, uber_names.get(uid), name)
+        struct.append(dict(acronym=acr, id=uid, name=name, parent=parent, source="group", uberon=uberon, color="",
                            members=members))
     for acr, name, parent in PATHOLOGY_NODES:
         assert acr not in allen

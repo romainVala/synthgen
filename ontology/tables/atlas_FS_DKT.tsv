@@ -1,0 +1,68 @@
+index	name	structure	side	relation	note
+0	background		M	none	
+17	Left-Hippocampus	HiF	L	=	
+18	Left-Amygdala	AMY	L	=	
+53	Right-Hippocampus	HiF	R	=	
+54	Right-Amygdala	AMY	R	=	
+1002	ctx-lh-caudalanteriorcingulate	CgGr	L	part	partie caudale du cingulaire antérieur
+1003	ctx-lh-caudalmiddlefrontal	MFG	L	part	
+1005	ctx-lh-cuneus	Cun	L	=	
+1006	ctx-lh-entorhinal	APH	L	part	cortex entorhinal
+1007	ctx-lh-fusiform	FuG	L	=	
+1008	ctx-lh-inferiorparietal	IPL	L	part	gyrus angulaire ; le supramarginal est à part
+1009	ctx-lh-inferiortemporal	ITG	L	=	
+1010	ctx-lh-isthmuscingulate	IsCPH	L	=	
+1011	ctx-lh-lateraloccipital	OccL	L	part	gyrus occipitaux latéraux (IOG + SOG)
+1012	ctx-lh-lateralorbitofrontal	FroL	L	part	orbitofrontal latéral
+1013	ctx-lh-lingual	LiG	L	=	
+1014	ctx-lh-medialorbitofrontal	FroL	L	part	orbitofrontal médian (MOrG + ReG)
+1015	ctx-lh-middletemporal	MTG	L	=	
+1016	ctx-lh-parahippocampal	PHG	L	part	sans l'entorhinal
+1017	ctx-lh-paracentral	PCL	L	=	
+1018	ctx-lh-parsopercularis	IFG	L	part	
+1019	ctx-lh-parsorbitalis	IFG	L	part	
+1020	ctx-lh-parstriangularis	IFG	L	part	
+1021	ctx-lh-pericalcarine	OccL	L	part	berges de la scissure calcarine
+1022	ctx-lh-postcentral	PoCG	L	=	
+1023	ctx-lh-posteriorcingulate	CgGc	L	part	
+1024	ctx-lh-precentral	PrCG	L	=	
+1025	ctx-lh-precuneus	PrCun	L	=	
+1026	ctx-lh-rostralanteriorcingulate	CgGr	L	part	
+1027	ctx-lh-rostralmiddlefrontal	MFG	L	part	
+1028	ctx-lh-superiorfrontal	SFG	L	=	
+1029	ctx-lh-superiorparietal	SPL	L	=	
+1030	ctx-lh-superiortemporal	STG	L	part	avec le planum temporale et polare
+1031	ctx-lh-supramarginal	IPL	L	part	gyrus supramarginal
+1034	ctx-lh-transversetemporal	TTG	L	=	
+1035	ctx-lh-insula	InL	L	=	
+2002	ctx-rh-caudalanteriorcingulate	CgGr	R	part	partie caudale du cingulaire antérieur
+2003	ctx-rh-caudalmiddlefrontal	MFG	R	part	
+2005	ctx-rh-cuneus	Cun	R	=	
+2006	ctx-rh-entorhinal	APH	R	part	cortex entorhinal
+2007	ctx-rh-fusiform	FuG	R	=	
+2008	ctx-rh-inferiorparietal	IPL	R	part	gyrus angulaire ; le supramarginal est à part
+2009	ctx-rh-inferiortemporal	ITG	R	=	
+2010	ctx-rh-isthmuscingulate	IsCPH	R	=	
+2011	ctx-rh-lateraloccipital	OccL	R	part	gyrus occipitaux latéraux (IOG + SOG)
+2012	ctx-rh-lateralorbitofrontal	FroL	R	part	orbitofrontal latéral
+2013	ctx-rh-lingual	LiG	R	=	
+2014	ctx-rh-medialorbitofrontal	FroL	R	part	orbitofrontal médian (MOrG + ReG)
+2015	ctx-rh-middletemporal	MTG	R	=	
+2016	ctx-rh-parahippocampal	PHG	R	part	sans l'entorhinal
+2017	ctx-rh-paracentral	PCL	R	=	
+2018	ctx-rh-parsopercularis	IFG	R	part	
+2019	ctx-rh-parsorbitalis	IFG	R	part	
+2020	ctx-rh-parstriangularis	IFG	R	part	
+2021	ctx-rh-pericalcarine	OccL	R	part	berges de la scissure calcarine
+2022	ctx-rh-postcentral	PoCG	R	=	
+2023	ctx-rh-posteriorcingulate	CgGc	R	part	
+2024	ctx-rh-precentral	PrCG	R	=	
+2025	ctx-rh-precuneus	PrCun	R	=	
+2026	ctx-rh-rostralanteriorcingulate	CgGr	R	part	
+2027	ctx-rh-rostralmiddlefrontal	MFG	R	part	
+2028	ctx-rh-superiorfrontal	SFG	R	=	
+2029	ctx-rh-superiorparietal	SPL	R	=	
+2030	ctx-rh-superiortemporal	STG	R	part	avec le planum temporale et polare
+2031	ctx-rh-supramarginal	IPL	R	part	gyrus supramarginal
+2034	ctx-rh-transversetemporal	TTG	R	=	
+2035	ctx-rh-insula	InL	R	=	

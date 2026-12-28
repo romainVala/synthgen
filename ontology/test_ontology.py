@@ -30,7 +30,7 @@ def test_tree_is_consistent(onto):
     assert onto.lowest_common_ancestor(["MD", "Pul"]) == "DTH"
 
 
-@pytest.mark.parametrize("name", ["AssN", "Allen", "NextBrain", "aseg"])
+@pytest.mark.parametrize("name", ["AssN", "Allen", "NextBrain", "aseg", "FS_DKT", "CerebNet", "HypVINN", "SIAM_GM_Allen"])
 def test_every_label_has_a_structure(onto, name):
     atlas = Atlas(name, onto)
     for l in atlas.labels:

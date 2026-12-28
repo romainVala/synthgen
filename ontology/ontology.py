@@ -122,6 +122,15 @@ class Atlas:
         self.by_index = {l.index: l for l in self.labels}
         self.by_name = {l.name: l for l in self.labels}
 
+    @classmethod
+    def from_labels(cls, name, labels: list[Label], ontology: Ontology | None = None):
+        """Atlas construit en mémoire (volume assemblé à partir de couches...)."""
+        self = cls.__new__(cls)
+        self.name, self.onto, self.labels = name, ontology or Ontology(), list(labels)
+        self.by_index = {l.index: l for l in self.labels}
+        self.by_name = {l.name: l for l in self.labels}
+        return self
+
     def select(self, *keys, side=None, exclude=()):
         """Indices des labels dont la structure est sous l'un des nœuds (sous-arbre entier)."""
         nodes = {d for k in keys for d in self.onto.descendants(k)}
@@ -190,9 +199,12 @@ class View:
                     best[k] = (score, r.cls)
         return {k: v[1] for k, v in best.items()}
 
-    def resolve(self, atlas: Atlas, strict=False):
-        """index de label -> nom de classe (None si aucune règle ne s'applique ; erreur si strict)."""
-        idx, onto, out = self._index(atlas.name), atlas.onto, {}
+    def resolve(self, atlas: Atlas, strict=False, rules_of=None):
+        """index de label -> nom de classe (None si aucune règle ne s'applique ; erreur si strict).
+
+        rules_of : nom d'atlas dont on applique les règles propres (par défaut atlas.name) ; sert à classer un
+        atlas que la vue ne connaît pas (une couche) avec les règles de l'atlas du socle."""
+        idx, onto, out = self._index(rules_of or atlas.name), atlas.onto, {}
         for l in atlas.labels:
             c = idx.get((f"label:{l.name}", l.side))
             if c is None and l.structure:
