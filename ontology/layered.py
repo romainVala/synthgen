@@ -103,7 +103,8 @@ class LayeredLabels:
                  ontology: Ontology | None = None):
         self.onto = ontology or (atlas.onto if isinstance(atlas, Atlas) else Ontology())
         self.atlas = atlas if isinstance(atlas, Atlas) else Atlas(atlas, self.onto)
-        self.socle = _as_index(socle)
+        # ordre C obligatoire : les tables suivent l'ordre C et on écrit par vol.ravel()[...] (vue seulement si C)
+        self.socle = np.ascontiguousarray(_as_index(socle))
         self.affine = np.asarray(affine, dtype=float)
         self.defs = defs or load_domain_defs()
         self.lut = domain_lut(self.defs, self.atlas)
@@ -162,26 +163,35 @@ class LayeredLabels:
         out.ravel()[self.domain_index(domain)] = self.values(domain, layer)
         return out
 
-    def assemble(self, choice: dict[str, str]):
-        """Un seul volume 3D : le socle, où chaque domaine choisi prend les labels d'une de ses couches.
-        Les labels des couches sont renumérotés après ceux du socle ; rend (volume, Atlas combiné)."""
+    def combined_atlas(self):
+        """Numérotation commune à toutes les versions assemblées : les labels du socle gardent leur valeur, puis
+        chaque label de chaque couche (domaines puis couches dans l'ordre) prend la suivante. Rend (Atlas, remap)
+        avec remap[(domaine, couche)] = table valeur de la couche -> valeur commune."""
         labels = list(self.atlas.labels)
         nxt = max(self.atlas.by_index) + 1
-        vol = self.socle.astype(np.int32, copy=True)
+        remaps = {}
+        for dom, d in self.domains.items():
+            for lay, L in d.layers.items():
+                a = Atlas(L.atlas, self.onto)
+                remap = np.zeros(max(a.by_index) + 1, dtype=np.int32)
+                for l in a.labels:
+                    if l.relation == "none":
+                        continue
+                    remap[l.index] = nxt
+                    labels.append(Label(nxt, f"{lay}:{l.name}", l.structure, l.side, l.relation,
+                                        f"{dom} ; {L.atlas} {l.index}" + (f" ; {l.note}" if l.note else "")))
+                    nxt += 1
+                remaps[(dom, lay)] = remap
+        return Atlas.from_labels(f"{self.atlas.name}+couches", labels, self.onto), remaps
+
+    def assemble(self, choice: dict[str, str]):
+        """Un seul volume 3D : le socle, où chaque domaine choisi prend les labels d'une de ses couches.
+        Numérotation de combined_atlas (la même pour toutes les versions) ; rend (volume, Atlas combiné)."""
+        atlas, remaps = self.combined_atlas()
+        vol = self.socle.astype(np.int32, order="C", copy=True)
         for dom, lay in choice.items():
-            L = self.domains[dom].layers[lay]
-            a = Atlas(L.atlas, self.onto)
-            remap = np.zeros(max(a.by_index) + 1, dtype=np.int32)
-            for l in a.labels:
-                if l.relation == "none":
-                    continue
-                remap[l.index] = nxt
-                labels.append(Label(nxt, f"{lay}:{l.name}", l.structure, l.side, l.relation,
-                                    f"{L.atlas} {l.index}" + (f" ; {l.note}" if l.note else "")))
-                nxt += 1
-            vol.ravel()[self.domain_index(dom)] = remap[L.values]
-        name = "+".join([self.atlas.name] + [f"{d}:{l}" for d, l in choice.items()])
-        return vol, Atlas.from_labels(name, labels, self.onto)
+            vol.ravel()[self.domain_index(dom)] = remaps[(dom, lay)][self.values(dom, lay)]
+        return vol, atlas
 
     # ---- contrôles par l'ontologie
     def tissue_check(self, domain, layer):
@@ -336,9 +346,101 @@ class LayeredLabels:
                         self.domains[name].layers[lname] = Layer(lname, meta["atlas"], z[lname], meta["provenance"])
         return self
 
+    # ---- 100 % NIfTI (visualisation, échange)
+    def to_nifti(self, folder, versions: dict[str, dict[str, str]] | None = None):
+        """Dossier lisible par n'importe quel visualiseur :
+        socle.nii.gz ; layers/<domaine>__<couche>.nii.gz (0 hors domaine, numérotation de l'atlas de la couche) ;
+        versions/<nom>.nii.gz (volumes assemblés, numérotation commune) ; une LUT FreeSurfer (.txt) et une table
+        d'atlas (.tsv) à côté de chaque volume ; manifest.json (définitions, provenance)."""
+        import nibabel as nib
+        folder = Path(folder)
+        (folder / "layers").mkdir(parents=True, exist_ok=True)
+        (folder / "versions").mkdir(exist_ok=True)
+
+        def save(vol, path, atlas):
+            img = nib.Nifti1Image(np.asarray(vol, dtype=np.int16), self.affine)
+            img.set_data_dtype(np.int16)
+            img.header.set_xyzt_units("mm")
+            nib.save(img, path)
+            stem = str(path)[:-len(".nii.gz")]
+            write_lut(atlas, stem + ".lut.txt", self.onto)
+            write_atlas(atlas, stem + ".tsv")
+
+        man = {"format": FORMAT + "+nifti", "socle": {"file": "socle.nii.gz", "atlas": self.atlas.name},
+               "domains": {}, "versions": {}}
+        save(self.socle, folder / "socle.nii.gz", self.atlas)
+        for name, d in self.domains.items():
+            man["domains"][name] = {"definition": {"view": d.definition.view, "class": d.definition.cls,
+                                                   "within": d.definition.within, "note": d.definition.note},
+                                    "n_voxels": d.n_voxels, "layers": {}}
+            for lay, L in d.layers.items():
+                f = f"layers/{name}__{lay}.nii.gz"
+                save(self.layer_volume(name, lay), folder / f, Atlas(L.atlas, self.onto))
+                man["domains"][name]["layers"][lay] = {"file": f, "atlas": L.atlas, "provenance": L.provenance}
+        for vname, choice in (versions or {}).items():
+            vol, atlas = self.assemble(choice)
+            f = f"versions/{vname}.nii.gz"
+            save(vol, folder / f, atlas)
+            man["versions"][vname] = {"file": f, "choice": choice}
+        (folder / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False))
+
+    @classmethod
+    def from_nifti(cls, folder, ontology=None):
+        """Relit un dossier écrit par to_nifti (socle + une couche par fichier ; les versions se recalculent)."""
+        import nibabel as nib
+        folder = Path(folder)
+        man = json.loads((folder / "manifest.json").read_text())
+        img = nib.load(folder / man["socle"]["file"])
+        defs = {n: DomainDef(n, x["definition"]["view"], x["definition"]["class"], x["definition"]["within"],
+                             x["definition"]["note"]) for n, x in man["domains"].items()}
+        self = cls(np.asarray(img.dataobj).astype(np.int16), img.affine, man["socle"]["atlas"], defs, ontology)
+        for name, x in man["domains"].items():
+            for lay, meta in x["layers"].items():
+                vol = np.asarray(nib.load(folder / meta["file"]).dataobj)
+                self.add_layer(name, lay, vol, meta["atlas"], meta["provenance"])
+        return self
+
     def summary(self):
         rows = []
         for name, d in self.domains.items():
             rows.append({"domain": name, "tissue": d.definition.cls, "n_voxels": d.n_voxels,
                          "layers": ";".join(d.layers)})
         return rows
+
+
+# --------------------------------------------------------------------------- tables pour les visualiseurs
+def _colors(atlas: Atlas, onto: Ontology):
+    """Couleur de la structure (arbre Allen) ; légèrement décalée quand plusieurs labels ont la même structure,
+    aléatoire (graine fixe) sans couleur."""
+    rng = np.random.default_rng(0)
+    seen, out = {}, {}
+    for l in atlas.labels:
+        if l.relation == "none":
+            out[l.index] = (0, 0, 0)
+            continue
+        hexa = onto.nodes.get(l.structure, {}).get("color") if l.structure else ""
+        base = tuple(int(hexa[i:i + 2], 16) for i in (0, 2, 4)) if hexa else tuple(rng.integers(40, 256, 3))
+        k = seen.get(base, 0)
+        seen[base] = k + 1
+        if k:
+            jit = np.random.default_rng(k * 7919 + sum(base)).integers(-60, 61, 3)
+            base = tuple(int(np.clip(c + j, 0, 255)) for c, j in zip(base, jit))
+        out[l.index] = tuple(int(c) for c in base)
+    return out
+
+
+def write_lut(atlas: Atlas, path, onto: Ontology):
+    """LUT au format FreeSurferColorLUT (freeview, mrview, fsleyes) : index nom R G B A."""
+    col = _colors(atlas, onto)
+    with open(path, "w") as f:
+        for l in atlas.labels:
+            r, g, b = col[l.index]
+            f.write(f"{l.index:<6d} {l.name.replace(' ', '_'):<60s} {r:3d} {g:3d} {b:3d} 0\n")
+
+
+def write_atlas(atlas: Atlas, path):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, delimiter="\t")
+        w.writerow(["index", "name", "structure", "side", "relation", "note"])
+        for l in atlas.labels:
+            w.writerow([l.index, l.name, l.structure, l.side, l.relation, l.note])

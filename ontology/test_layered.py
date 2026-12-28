@@ -164,3 +164,26 @@ def test_layer_atlases_have_one_tissue(onto, atlas, tissue):
     a = Atlas(atlas, onto)
     t = label_tissue(a, View.load("tissueSynth"), prefer=("AssN",))
     assert {t[l.index] for l in a.labels if l.relation != "none"} == {tissue}
+
+
+def test_nifti_roundtrip_and_versions(ll, tmp_path):
+    pytest.importorskip("nibabel")
+    import nibabel as nib
+    ll.to_nifti(tmp_path / "n", {"A": {"GM": "DKT"}, "B": {"GM": "copie", "Thal": "aseg"}})
+    back = LayeredLabels.from_nifti(tmp_path / "n")
+    for dom, d in ll.domains.items():
+        for lay, L in d.layers.items():
+            assert np.array_equal(back.values(dom, lay), L.values)
+    a = np.asarray(nib.load(tmp_path / "n/versions/A.nii.gz").dataobj)
+    assert np.array_equal(a, ll.assemble({"GM": "DKT"})[0])
+    # numérotation commune : la même LUT vaut pour toutes les versions
+    assert (tmp_path / "n/versions/A.lut.txt").read_text() == (tmp_path / "n/versions/B.lut.txt").read_text()
+
+
+def test_fortran_ordered_socle(ll):
+    """nibabel rend souvent des volumes en ordre Fortran : assemble ne doit pas écrire dans une copie."""
+    f = LayeredLabels(np.asfortranarray(ll.socle), ll.affine, ll.atlas)
+    f.add_layer("GM", "DKT", dkt_from(ll.socle), "FS_DKT")
+    vol, _ = f.assemble({"GM": "DKT"})
+    assert np.array_equal(vol, ll.assemble({"GM": "DKT"})[0])
+    assert not np.array_equal(vol, ll.socle)
