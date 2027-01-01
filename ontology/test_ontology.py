@@ -109,3 +109,15 @@ def test_group_node_and_aseg(onto):
     assert aseg.select("BrStem") == [16]
     assert assn.by_name["R_red_nucleus"].index in assn.select("BrStem") if "R_red_nucleus" in assn.by_name \
         else assn.by_name["R_RU"].index in assn.select("BrStem")
+
+
+def test_aseg_view_of_assn(onto):
+    """FreeSurfer = une vue de la référence (conventions FreeSurfer : claustrum en substance blanche...)."""
+    v, a = View.load("aseg"), Atlas("AssN", onto)
+    r = v.resolve(a)
+    name = {l.name: l.index for l in a.labels}
+    assert r[name["R_putamen"]] == "Right-Putamen" and r[name["L_mediodorsal_nucleus_of_thalamus"]] == "Left-Thalamus-Proper"
+    assert r[name["R_claustrum"]] == "Right-Cerebral-White-Matter"
+    assert r[name["R_head_of_hippocampus"]] == "Right-Hippocampus"
+    assert r[name["R_Dura"]] is None
+    assert v.class_index("AssN")["Right-Putamen"] == 51

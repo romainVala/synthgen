@@ -1,8 +1,0 @@
-domain	view	class	within	note
-GM	tissueSynth	GM		cortex + hippocampe + amygdale (un seul domaine : même tissu)
-Thal	tissueSynth	Thal
-Striatum	tissueSynth	Striatum		AssN y met aussi claustrum, noyaux septaux, BNST, prosencéphale basal
-Pal	tissueSynth	Pal
-Cereb	tissueSynth	Cereb		cortex du cervelet
-HypoThal	tissueSynth	HypoThal
-CC	tissueSynth	WM	cc	corps calleux : la partie de la WM sous le nœud cc

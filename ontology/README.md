@@ -12,8 +12,7 @@ tables séparées, plus un module Python. Rien dans synthgen ne l'utilise encore
 | `views/<vue>.tsv` | règles d'une vue (regroupement) : `target, side, atlas, class` |
 | `views/<vue>.classes.tsv` | ordre et numéros des classes : `class, index` (+ `index_<atlas>` si un atlas numérote autrement) |
 | `ontology.py` | `Ontology`, `Atlas`, `View`, `derive_view`, `compare`, `to_legacy` |
-| `domains.tsv` | domaines du format socle + couches : `domain, view, class, within, note` |
-| `layered.py` | `LayeredLabels` : socle + domaines + couches (plusieurs parcellations d'un même tissu) |
+| `layered.py` | `LayeredLabels` : socle tissu + domaines + couches (plusieurs parcellations d'un même tissu) |
 | `migration/` | scripts qui ont produit les tables à partir des CSV actuels (à ne relancer que pour refaire la migration) |
 | `test_ontology.py` | tests, dont : chaque vue redonne exactement la colonne du CSV large |
 | `test_layered.py` | tests du format socle + couches sur un fantôme (dont transformation TorchIO) |
@@ -62,45 +61,60 @@ unions explicites de labels NextBrain et aseg) en règles sur l'arbre : 100 règ
 (`migration/teaching_set.py`). Une classe `-` exclut les labels de la vue. Les lobules CerebNet ne sont pas repris
 (pas d'atlas CerebNet ici).
 
-## Parcellations multiples : socle + domaines + couches (`layered.py`)
+## Parcellations multiples : socle tissu + domaines + couches (`layered.py`, v0.2)
 
 Une vue regroupe des labels (elle se calcule à partir du volume) ; une parcellation découpe autrement un même tissu
 (elle ne se calcule pas : il lui faut ses propres données). Format :
 
-- **socle** : la carte complète (atlas AssN). Elle seule décide du tissu de chaque voxel.
-- **domaine** (`domains.tsv`) : les voxels du socle d'un seul tissu (une classe de `tissueSynth`), restreints au
-  besoin à un sous-arbre (`CC` = WM sous `cc`). GM = cortex + hippocampe + amygdale. Deux domaines ne se recouvrent
-  jamais (vérifié).
-- **couche** : une parcellation d'un domaine, qui donne un label à chaque voxel du domaine et à aucun autre (vérifié) :
-  la frontière du tissu ne dépend jamais d'un atlas. Chaque couche a son atlas (`tables/atlas_<atlas>.tsv`, numérotation
-  du logiciel d'origine) et sa provenance.
-- Stockage : par domaine, une table « une ligne par voxel du domaine (ordre C), une colonne par couche » (`<domaine>.npz`)
-  + `manifest.json` (socle, définitions, atlas et provenance de chaque couche). Le vecteur d'un voxel = sa ligne :
-  ajouter une parcellation ajoute une colonne à un domaine, sans rien changer ailleurs (≈ table attributaire d'un raster).
+- **socle** : un tissu par voxel (classes de `tissueSynth`). Lui seul décide du tissu.
+- **domaine** : les voxels d'un tissu du socle (un domaine par tissu).
+- **couche** : une parcellation d'un domaine, avec son atlas (`tables/atlas_<atlas>.tsv`, numérotation du logiciel
+  d'origine) et sa provenance.
+  - La couche de référence (AssN) est dans tous les domaines : la carte détaillée = socle + couche AssN.
+  - Une couche ne déborde jamais de son domaine, et tous ses labels sont du tissu du domaine (vérifié par la vue
+    tissueSynth) : la frontière des tissus ne dépend d'aucun atlas.
+  - Couche complète (chaque voxel du domaine a un label) ou **partielle** (0 = non subdivisé : on retombe sur la
+    référence ; ex. les 5 segments FastSurfer du corps calleux dans la WM, plus étroits que le corps calleux AssN).
+- Une parcellation qui ne fait que **regrouper** la référence n'est pas une couche mais une vue : FreeSurfer aseg
+  (thalamus, putamen, pallidum…) = `views/aseg.tsv` (`migration/aseg_view.py` ; conventions FreeSurfer : claustrum,
+  septum, BNST, prosencéphale basal → substance blanche ; hypothalamus, noyau rouge, substance noire → VentralDC).
+- Stockage (`save`/`load`) : `socle.nii.gz` + par domaine une table « une ligne par voxel du domaine (ordre C), une
+  colonne par couche » (`<domaine>.npz`) + `manifest.json`. Le vecteur d'un voxel = sa ligne.
+- Version 100 % NIfTI à côté (`to_nifti`/`from_nifti`, équivalente) : `socle.nii.gz`, `versions/<ref>.nii.gz` (la
+  carte détaillée), `versions/<nom>.nii.gz` (volumes assemblés), `layers/<domaine>__<couche>.nii.gz` ; LUT
+  FreeSurfer (`.lut.txt`) et table (`.tsv`) à côté de chaque volume, limitées aux labels présents. Numérotation
+  commune : les labels de la référence gardent leur numéro, ceux des autres couches suivent ; une LUT vaut pour toutes
+  les versions.
 
 ```python
 from layered import LayeredLabels
-ll = LayeredLabels(socle, affine, "AssN")
-ll.add_layer("GM", "DKT_FastSurfer", vol_dkt, "FS_DKT", {"method": "..."})   # contrôle : exactement le domaine
-t, cols = ll.table("GM")                      # (n_voxels_GM, n_couches)
-v = ll.layer_volume("GM", "Allen_SIAM")       # une couche en 3D
-vol, atlas = ll.assemble({"GM": "DKT_FastSurfer", "Cereb": "CerebNet"})  # un volume 3D + son atlas combiné
-ll.tissue_check("Striatum", "aseg_FastSurfer")  # labels de la couche d'un autre tissu (via tissueSynth)
-ll.concordance("GM", "DKT_FastSurfer")          # part des voxels où couche et socle sont compatibles dans l'arbre
-new = ll.warp(fn)                              # fn : transformation au plus proche voisin
-s = tio.Subject(**ll.to_tio()); new = ll.from_tio(transform(s))
-ll.save(dossier, socle_path=...); LayeredLabels.load(dossier)
+ll = LayeredLabels.from_detailed(carte_AssN, affine)            # socle tissu + couche AssN partout
+ll.add_layer("GM", "DKT_FastSurfer", vol_dkt, "FS_DKT", {"method": "..."})
+ll.add_layer("WM", "CC_FastSurfer", vol_cc, "aseg", partial=True)
+t, cols = ll.table("GM")                                        # (n_voxels_GM, n_couches)
+vol, atlas = ll.assemble({"GM": "DKT_FastSurfer"})              # une version ; assemble() = carte AssN
+ll.crosstab("HypoThal", "HypVINN", "AssN")                      # tableau croisé de deux couches
+ll.concordance("GM", "DKT_FastSurfer")                          # part compatible avec AssN dans l'arbre
+out = transform(tio.Subject(**ll.to_tio()))                    # transformation spatiale (volume des lignes)
+vol, atlas = ll.version_from_tio(out, {"GM": "DKT_FastSurfer"})  # une version relue (~2-5 s par tête)
+new = ll.from_tio(out)                                         # tout le LayeredLabels relu (~1 min)
+ll.save(d); LayeredLabels.load(d); ll.to_nifti(d2, versions); LayeredLabels.from_nifti(d2)
 ```
 
-Transformations spatiales : on transforme le socle et un volume « numéro de ligne » (0 hors domaine) avec le même
-plus proche voisin, puis chaque couche est relue dans sa table : le coût ne dépend pas du nombre de couches. Dans
-TorchIO, les lignes passent en deux canaux de 12 bits (TorchIO interpole en float32, exact seulement jusqu'à 2^24 ;
-le domaine GM fait 27 M voxels à 0,25 mm). Le volume des lignes ne doit subir ni transformation qui change les
-valeurs (OneHot, RemapLabels...) ni rééchantillonnage autre qu'au plus proche voisin. Pour une cible à plus basse
-résolution (volumes partiels), assembler d'abord (`assemble`) puis rééchantillonner.
+Transformations spatiales : un seul volume est transformé, celui des numéros de ligne (0 hors domaine), au plus
+proche voisin ; le tissu se lit dans le numéro de ligne, et chaque version voulue est relue par un seul accès
+indexé (`gather` : table de la version dépliée dans l'ordre des lignes, `lut[rows]`). Pas
+d'interpolation possible : c'est aussi ce qui garde toutes les couches d'un voxel dans le même tissu (le lissage se
+fait ensuite, à la descente vers la résolution de travail, sur les versions assemblées). Dans TorchIO, les lignes
+passent en deux canaux de 12 bits (TorchIO interpole en float32, exact seulement jusqu'à 2^24 ; la tête fait
+332 M voxels à 0,25 mm). Ce volume ne doit subir aucune transformation qui change les valeurs (OneHot, RemapLabels…).
+Coût (Svas_03 entier à 0,25 mm, CPU) : transformation 22 s, socle + 3 versions relus en 16 s, pic 27 Go (dans
+TorchIO) ; transformer directement 3 versions NIfTI : 85 s, pic 15 Go. Au-delà de 2 versions les lignes vont plus
+vite, et toute combinaison de couches reste disponible après la transformation.
 
-Classer une couche dans un tissu : `View.resolve(atlas, rules_of=...)` applique les règles d'un autre atlas (celles du
-socle) à un atlas que la vue ne connaît pas ; `label_tissue` essaie l'atlas lui-même, puis le socle, puis les autres.
+Classer une couche dans un tissu : `View.resolve(atlas, rules_of=...)` applique les règles d'un autre atlas (la
+référence) à un atlas que la vue ne connaît pas ; `label_tissue` essaie l'atlas lui-même, puis la référence, puis les
+autres.
 
 ## Usage
 
