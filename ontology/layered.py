@@ -1,23 +1,25 @@
-"""Socle tissu + domaines + couches : plusieurs parcellations d'un même tissu (prototype, 28/12/2026, v0.2).
+"""Ancre + couches à support : plusieurs parcellations d'un même cerveau (prototype, 01/01/2027, v0.3).
 
-- socle : un tissu par voxel (classes d'une vue, tissueSynth par défaut). Lui seul décide du tissu.
-- domaine : les voxels d'un tissu du socle (un domaine par tissu).
-- couche : une parcellation d'un domaine. La couche de référence (AssN) existe dans tous les domaines et étiquette
-  chaque voxel ; les autres (Allen par SIAM, DKT, lobules CerebNet...) aussi, sauf les couches partielles, qui ne
-  subdivisent qu'une partie du domaine (0 ailleurs : on retombe sur la référence ; ex. les 5 segments FastSurfer du
-  corps calleux dans la WM). Une couche ne déborde jamais de son domaine et tous ses labels sont du tissu du
-  domaine (vérifié) : la frontière des tissus ne dépend d'aucun atlas.
-- Une parcellation qui ne fait que regrouper les labels de la référence (aseg de FreeSurfer : thalamus, putamen,
-  pallidum...) n'est pas une couche mais une vue (views/aseg.tsv) : elle se calcule.
+- ancre : la carte détaillée de référence (AssN), complète sur la tête. Elle fixe l'ordre des voxels (ligne i = i-ème
+  voxel non nul de l'ancre, ordre C) ; le tissu (vue tissueSynth) et toute autre vue s'en calculent.
+- couche : une parcellation complète de son support. Le support est déclaré par la couche : une liste de tissus de
+  la vue et/ou de labels de l'ancre (ex. ["GM"], ["WM"], ["diploe", "skull"]) ; les supports de couches différentes
+  peuvent se chevaucher (lobes GM + WM et DKT sur la GM). Chaque voxel du support a un label (pas de 0) et rien
+  n'est étiqueté hors du support. Un label dont le tissu est connu doit être du tissu de son voxel (vérifié).
+  Concilier deux logiciels (ex. DKT + hippocampe/amygdale d'aseg pour couvrir la GM) se fait en construisant la
+  couche, pas dans le format.
+- version : l'ancre, puis des couches appliquées dans l'ordre (chacune remplace l'ancre sur son support) ;
+  numérotation commune (combined_atlas). Une parcellation qui ne fait que regrouper les labels de l'ancre (aseg) est
+  une vue, pas une couche.
 
-Stockage : par domaine, une table « une ligne par voxel du domaine (ordre C), une colonne par couche » (<domaine>.npz)
-+ socle.nii.gz + manifest.json. Le vecteur d'un voxel = sa ligne.
+Stockage : anchor.nii.gz + layers.npz (une valeur par voxel du support, ordre des lignes) + manifest.json. Copie
+100 % NIfTI pour la visualisation (to_nifti / from_nifti), équivalente.
 
-Transformations spatiales : on transforme un volume « numéro de ligne » (0 hors domaine) au plus proche voisin,
-puis chaque couche est relue dans sa table (regather). Le domaine, donc le socle, se déduit du numéro de ligne : il
-n'y a qu'un volume à transformer. Dans TorchIO, ce volume passe en deux canaux de 12 bits (rows_to_channels) :
-TorchIO interpole en float32, exact jusqu'à 2^24 seulement. Pas d'interpolation possible : c'est aussi ce qui garde
-toutes les couches d'un voxel dans le même tissu.
+Transformations spatiales : on transforme le seul volume des numéros de ligne (0 hors tête), au plus proche voisin,
+puis on relit l'ancre, les versions voulues (gather : lut[rows], quelques secondes par tête) ou toutes les couches
+(regather). Dans TorchIO, ce volume passe en deux canaux (rows_to_channels) : TorchIO interpole en float32, exact
+jusqu'à 2^24 seulement. Pas d'interpolation possible : c'est aussi ce qui garde toutes les couches d'un voxel dans
+le même tissu.
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ import numpy as np
 
 from ontology import Atlas, Label, Ontology, View, _as_index
 
-FORMAT = "synthgen-layered/0.2"
+FORMAT = "synthgen-layered/0.3"
 ROW_BITS = 12  # bits par canal du volume des lignes dans TorchIO
 
 
@@ -70,17 +72,9 @@ def label_tissue(atlas: Atlas, view: View, prefer=()):
 class Layer:
     name: str
     atlas: str
-    values: np.ndarray  # une valeur par voxel du domaine (ordre C du socle) ; 0 = non subdivisé (couche partielle)
-    partial: bool = False
+    support: list[str]  # tissus de la vue et/ou labels de l'ancre
+    values: np.ndarray  # une valeur par voxel du support, dans l'ordre des lignes (ordre C) ; jamais 0
     provenance: dict = field(default_factory=dict)
-
-
-@dataclass
-class Domain:
-    name: str  # = nom du tissu
-    number: int  # valeur du tissu dans le socle
-    n_voxels: int
-    layers: dict[str, Layer] = field(default_factory=dict)
 
 
 def _as_rows(rows):
@@ -94,169 +88,215 @@ def _as_rows(rows):
 
 
 class LayeredLabels:
-    """Socle tissu 3D + tables par domaine. Volumes en numpy, ordre C."""
+    """Ancre 3D (carte de référence) + couches à support. Volumes en numpy, ordre C."""
 
-    def __init__(self, socle, affine, view="tissueSynth", ref="AssN", ontology: Ontology | None = None):
+    def __init__(self, anchor, affine, view="tissueSynth", ref="AssN", ontology: Ontology | None = None):
         self.onto = ontology or Ontology()
         self.view = view if isinstance(view, View) else View.load(view)
-        self.ref = ref  # nom de la couche de référence = nom de son atlas
-        self.tissue = tissue_atlas(self.view, Atlas(ref, self.onto))
-        # ordre C obligatoire : les tables suivent l'ordre C et on écrit par vol.ravel()[...] (vue seulement si C)
-        self.socle = np.ascontiguousarray(_as_index(socle))
+        self.ref = ref  # nom de l'atlas de l'ancre
+        self.anchor = np.ascontiguousarray(_as_index(anchor))
+        if self.anchor.dtype != np.int16 and self.anchor.max(initial=0) < 2 ** 15:
+            self.anchor = self.anchor.astype(np.int16)
         self.affine = np.asarray(affine, dtype=float)
-        counts = np.bincount(self.socle.ravel().astype(np.int64), minlength=max(self.tissue.by_index) + 1)
-        unknown = set(np.flatnonzero(counts).tolist()) - set(self.tissue.by_index)
+        a = self.atlas(ref)
+        self.tissue = tissue_atlas(self.view, a)
+        res, ci = self.view.resolve(a), self.view.class_index(ref)
+        present = np.flatnonzero(np.bincount(self.ref_rows(), minlength=1)) if self.anchor.size else []
+        unknown = [int(i) for i in present if int(i) not in a.by_index]
         if unknown:
-            raise ValueError(f"valeurs du socle hors des tissus de {self.view.name} : {sorted(unknown)}")
-        self.domains = {l.name: Domain(l.name, l.index, int(counts[l.index]))
-                        for l in self.tissue.labels if l.index != 0}
-        self._index = {}
-        self._atlases = {}
+            raise ValueError(f"valeurs de l'ancre absentes de {ref} : {unknown[:10]}")
+        lost = [a.by_index[int(i)].name for i in present if i != 0 and res.get(int(i)) is None]
+        if lost:
+            raise ValueError(f"labels {ref} sans tissu dans {self.view.name} : {lost}")
+        # tissu de chaque label de l'ancre (lut : valeur de l'ancre -> numéro du tissu)
+        self._tissue_lut = np.zeros(max(a.by_index) + 1, np.int16)
+        for i, c in res.items():
+            if c is not None and i != 0:
+                self._tissue_lut[i] = ci[c]
+        self.layers: dict[str, Layer] = {}
         self.report = {}
 
     @classmethod
     def from_detailed(cls, full, affine, ref="AssN", view="tissueSynth", provenance=None, ontology=None):
-        """Depuis une carte détaillée (atlas ref) : socle = sa vue tissu, couche ref = ses labels dans chaque domaine."""
-        onto = ontology or Ontology()
-        v = View.load(view) if isinstance(view, str) else view
-        full = np.ascontiguousarray(_as_index(full))
-        a = Atlas(ref, onto)
-        res = v.resolve(a)
-        present = np.flatnonzero(np.bincount(full.ravel().astype(np.int64)))
-        lost = [a.by_index[int(i)].name for i in present if i != 0 and res.get(int(i)) is None]
-        if lost:
-            raise ValueError(f"labels {ref} sans tissu dans {v.name} : {lost}")
-        self = cls(v.apply(full, a), affine, v, ref, onto)
-        flat = full.ravel()
-        for name in self.domains:
-            self.add_layer(name, ref, flat[self.domain_index(name)], ref, provenance=provenance)
+        """Compatibilité v0.2 : l'ancre est la carte détaillée elle-même."""
+        self = cls(full, affine, view, ref, ontology)
+        self.provenance = dict(provenance or {})
         return self
 
     def atlas(self, name) -> Atlas:
+        if not hasattr(self, "_atlases"):
+            self._atlases = {}
         if name not in self._atlases:
             self._atlases[name] = Atlas(name, self.onto)
         return self._atlases[name]
 
-    # ---- voxels d'un domaine
-    def domain_mask(self, name):
-        return self.socle == self.domains[name].number
+    # ---- ancre, tissus, lignes
+    @property
+    def n_voxels(self):
+        if not hasattr(self, "_n"):
+            self._n = int(np.count_nonzero(self.anchor))
+        return self._n
 
-    def domain_index(self, name):
-        """Indices plats (ordre C) des voxels du domaine : la ligne i de la table est le voxel index[i]."""
-        if name not in self._index:
-            self._index[name] = np.flatnonzero(self.domain_mask(name))
-        return self._index[name]
+    def ref_rows(self):
+        """Valeurs de l'ancre dans l'ordre des lignes (les voxels non nuls, ordre C)."""
+        if getattr(self, "_ref_rows", None) is None:
+            self._ref_rows = self.anchor[self.anchor != 0]
+        return self._ref_rows
+
+    @property
+    def socle(self):
+        """Tissu de chaque voxel (vue de l'ancre)."""
+        return self._tissue_lut[self.anchor]
+
+    def support_labels(self, support) -> np.ndarray:
+        """lut booléenne sur les valeurs de l'ancre : True = dans le support."""
+        a = self.atlas(self.ref)
+        lut = np.zeros(max(a.by_index) + 1, bool)
+        for s in support:
+            if s in self.tissue.by_name:
+                lut |= self._tissue_lut == self.tissue.by_name[s].index
+            elif s in a.by_name:
+                lut[a.by_name[s].index] = True
+            else:
+                raise ValueError(f"support : {s!r} n'est ni un tissu de {self.view.name} ni un label de {self.ref}")
+        lut[0] = False
+        return lut
+
+    def support_mask(self, layer_or_support):
+        """Masque 3D du support d'une couche (nom) ou d'une liste de tissus/labels."""
+        sup = self.layers[layer_or_support].support if isinstance(layer_or_support, str) else layer_or_support
+        return self.support_labels(sup)[self.anchor]
+
+    def _support_rows(self, name):
+        """Masque du support dans l'ordre des lignes (longueur n_voxels)."""
+        return self.support_labels(self.layers[name].support)[self.ref_rows()]
 
     # ---- couches
-    def add_layer(self, domain, name, data, atlas: str, provenance=None, partial=False):
-        """data : volume 3D sur la grille du socle (rien hors du domaine) ou vecteur (n_voxels,). Couche complète :
-        chaque voxel du domaine a un label ; partielle : 0 = non subdivisé. Tous les labels doivent être du tissu du
-        domaine."""
-        d = self.domains[domain]
+    def add_layer(self, name, data, atlas: str, support, provenance=None):
+        """data : volume 3D sur la grille de l'ancre (rien hors du support) ou vecteur (voxels du support, ordre C).
+        La couche doit étiqueter chaque voxel de son support ; un label de tissu connu doit être du tissu du voxel."""
+        if name == self.ref:
+            raise ValueError(f"{name} : nom réservé à l'ancre")
+        support = [support] if isinstance(support, str) else list(support)
+        mask = self.support_mask(support)
         data = np.asarray(data)
         if data.ndim == 1:
             values = data
+            if len(values) != int(mask.sum()):
+                raise ValueError(f"couche {name} : {len(values)} valeurs pour {int(mask.sum())} voxels du support")
         else:
-            if data.shape != self.socle.shape:
-                raise ValueError(f"couche {name} : forme {data.shape} != socle {self.socle.shape}")
-            values = data.ravel()[self.domain_index(domain)]
+            if data.shape != self.anchor.shape:
+                raise ValueError(f"couche {name} : forme {data.shape} != ancre {self.anchor.shape}")
+            values = data[mask]  # ordre C quel que soit l'ordre mémoire
             outside = int(np.count_nonzero(data)) - int(np.count_nonzero(values))
             if outside:
-                raise ValueError(f"couche {name} : {outside} voxels étiquetés hors du domaine {domain}")
-        if len(values) != d.n_voxels:
-            raise ValueError(f"couche {name} : {len(values)} valeurs pour {d.n_voxels} voxels")
+                raise ValueError(f"couche {name} : {outside} voxels étiquetés hors du support {support}")
         a = self.atlas(atlas)
-        used = np.flatnonzero(np.bincount(values.astype(np.int64))).tolist() if len(values) else []
+        counts = np.bincount(values.astype(np.int64), minlength=1) if len(values) else np.zeros(1, int)
+        used = np.flatnonzero(counts).tolist()
         unknown = [i for i in used if i not in a.by_index]
         if unknown:
             raise ValueError(f"couche {name} : valeurs absentes de l'atlas {atlas} : {unknown[:10]}")
-        if not partial and 0 in used:
-            raise ValueError(f"couche {name} : {int(np.sum(values == 0))} voxels du domaine sans label")
-        tissue = label_tissue(a, self.view, prefer=(self.ref,))
-        wrong = {a.by_index[i].name: tissue[i] for i in used if i != 0 and tissue[i] != domain}
-        if wrong:
-            raise ValueError(f"couche {name} : labels d'un autre tissu que {domain} : {wrong}")
+        if counts[0]:
+            raise ValueError(f"couche {name} : {int(counts[0])} voxels du support {support} sans label")
+        # tissu : celui du label (si connu) = celui du voxel
+        tl = label_tissue(a, self.view, prefer=(self.ref,))
+        lab_t = np.full(max(a.by_index) + 1, -1, np.int16)
+        for i, c in tl.items():
+            if c is not None and i != 0:
+                lab_t[i] = self.tissue.by_name[c].index
+        vox_t = self._tissue_lut[self.anchor[mask]]
+        lt = lab_t[values]
+        bad = (lt >= 0) & (lt != vox_t)
+        if bad.any():
+            pairs, c = np.unique(values[bad].astype(np.int64) * 1000 + vox_t[bad], return_counts=True)
+            ex = {f"{a.by_index[int(p // 1000)].name} dans {self.tissue.by_index[int(p % 1000)].name}": int(n)
+                  for p, n in sorted(zip(pairs, c), key=lambda x: -x[1])[:10]}
+            raise ValueError(f"couche {name} : {int(bad.sum())} voxels avec un label d'un autre tissu : {ex}")
         dtype = np.int16 if values.max(initial=0) < 2 ** 15 else np.int32
-        d.layers[name] = Layer(name, atlas, values.astype(dtype, copy=False), partial, dict(provenance or {}))
-        return d.layers[name]
+        self.layers[name] = Layer(name, atlas, support, values.astype(dtype, copy=False), dict(provenance or {}))
+        return self.layers[name]
 
-    def values(self, domain, layer, fallback=True):
-        """Valeurs d'une couche ; pour une couche partielle, les 0 prennent la référence (sauf fallback=False)."""
-        L = self.domains[domain].layers[layer]
-        if L.partial and fallback:
-            return np.where(L.values != 0, L.values, self.domains[domain].layers[self.ref].values)
-        return L.values
+    def values(self, layer):
+        return self.ref_rows() if layer == self.ref else self.layers[layer].values
 
-    def table(self, domain, layers=None):
-        """(n_voxels, n_couches) : le vecteur de labels de chaque voxel du domaine (0 = non subdivisé)."""
-        layers = list(layers or self.domains[domain].layers)
-        return np.stack([self.values(domain, l, fallback=False) for l in layers], axis=1), layers
-
-    def layer_volume(self, domain, layer, fill=0, fallback=False):
-        v = self.values(domain, layer, fallback)
-        out = np.full(self.socle.shape, fill, dtype=v.dtype)
-        out.ravel()[self.domain_index(domain)] = v
+    def layer_volume(self, layer, fill=0):
+        """Volume 3D d'une couche, numérotation de son atlas ; fill hors du support."""
+        if layer == self.ref:
+            return self.anchor.copy()
+        L = self.layers[layer]
+        out = np.full(self.anchor.shape, fill, dtype=L.values.dtype)
+        out[self.support_mask(layer)] = L.values
         return out
 
     def combined_atlas(self):
-        """Numérotation commune à toutes les versions : les labels de la référence gardent leur valeur, puis
-        chaque label présent des autres couches (domaines puis couches dans l'ordre) prend la suivante.
-        Rend (Atlas, remap) avec remap[(domaine, couche)] = table valeur de la couche -> valeur commune."""
+        """Numérotation commune à toutes les versions : les labels de l'ancre gardent leur valeur, puis chaque label
+        présent des couches (dans l'ordre) prend la suivante. Rend (Atlas, remap) avec remap[couche] = table
+        valeur de la couche -> valeur commune."""
         ref = self.atlas(self.ref)
         labels = list(ref.labels)
         nxt = max(ref.by_index) + 1
         remaps = {}
-        ident = np.arange(max(ref.by_index) + 1, dtype=np.int32)
-        for dom, d in self.domains.items():
-            for lay, L in d.layers.items():
-                if lay == self.ref:
-                    remaps[(dom, lay)] = ident
+        for lay, L in self.layers.items():
+            a = self.atlas(L.atlas)
+            remap = np.zeros(max(a.by_index) + 1, dtype=np.int32)
+            used = set(np.flatnonzero(np.bincount(L.values.astype(np.int64), minlength=1)).tolist()) - {0}
+            for l in a.labels:
+                if l.index not in used:
                     continue
-                a = self.atlas(L.atlas)
-                remap = np.zeros(max(a.by_index) + 1, dtype=np.int32)
-                used = set(np.flatnonzero(np.bincount(L.values.astype(np.int64))).tolist()) - {0}
-                for l in a.labels:
-                    if l.index not in used:
-                        continue
-                    remap[l.index] = nxt
-                    labels.append(Label(nxt, f"{lay}:{l.name}", l.structure, l.side, l.relation,
-                                        f"{dom} ; {L.atlas} {l.index}" + (f" ; {l.note}" if l.note else "")))
-                    nxt += 1
-                remaps[(dom, lay)] = remap
+                remap[l.index] = nxt
+                labels.append(Label(nxt, f"{lay}:{l.name}", l.structure, l.side, l.relation,
+                                    f"{'+'.join(L.support)} ; {L.atlas} {l.index}" + (f" ; {l.note}" if l.note else "")))
+                nxt += 1
+            remaps[lay] = remap
         return Atlas.from_labels(f"{self.ref}+couches", labels, self.onto), remaps
 
-    def assemble(self, choice: dict[str, str] | None = None):
-        """Un seul volume 3D : chaque domaine prend une de ses couches (la référence par défaut ; une couche
-        partielle retombe sur la référence). Numérotation de combined_atlas ; rend (volume, Atlas combiné).
-        assemble() redonne la carte détaillée de référence."""
-        choice = choice or {}
+    def version_rows(self, layers=()):
+        """Une version « dépliée » dans l'ordre des lignes : lut[1 + ligne] = label (numérotation de
+        combined_atlas), lut[0] = 0 ; l'ancre puis chaque couche de `layers` sur son support, dans l'ordre.
+        lut[rows] = la version sur la grille du volume des lignes. Rend (lut, Atlas combiné)."""
+        layers = [layers] if isinstance(layers, str) else list(layers or [])
         atlas, remaps = self.combined_atlas()
-        vol = np.zeros(self.socle.shape, dtype=np.int32)
-        for dom in self.domains:
-            lay = choice.get(dom, self.ref)
-            L = self.domains[dom].layers[lay]
-            v = remaps[(dom, lay)][L.values]
-            if L.partial:
-                v = np.where(L.values != 0, v, self.domains[dom].layers[self.ref].values)
-            vol.ravel()[self.domain_index(dom)] = v
+        lut = np.zeros(self.n_voxels + 1, dtype=np.int16 if max(atlas.by_index) < 2 ** 15 else np.int32)
+        body = lut[1:]
+        body[:] = self.ref_rows()
+        for lay in layers:
+            body[self._support_rows(lay)] = remaps[lay][self.layers[lay].values]
+        return lut, atlas
+
+    def assemble(self, layers=()):
+        """Un seul volume 3D : l'ancre, puis les couches `layers` dans l'ordre (chacune sur son support).
+        Numérotation de combined_atlas ; rend (volume, Atlas combiné). assemble() redonne l'ancre."""
+        lut, atlas = self.version_rows(layers)
+        vol = np.zeros(self.anchor.shape, dtype=lut.dtype)
+        vol[self.anchor != 0] = lut[1:]
         return vol, atlas
 
     # ---- comparaisons par l'ontologie
-    def crosstab(self, domain, a, b, fallback=False):
-        """Paires (label de a, label de b, voxels), les plus grosses d'abord ; « - » = non subdivisé."""
-        va = self.values(domain, a, fallback).astype(np.int64)
-        vb = self.values(domain, b, fallback).astype(np.int64)
-        A = self.atlas(self.domains[domain].layers[a].atlas)
-        B = self.atlas(self.domains[domain].layers[b].atlas)
-        m = max(B.by_index) + 1
-        pairs, counts = np.unique(va * m + vb, return_counts=True)
-        out = [(A.by_index[int(p // m)].name if p // m else "-", B.by_index[int(p % m)].name if p % m else "-",
-                int(c)) for p, c in zip(pairs, counts)]
+    def crosstab(self, a, b=None):
+        """Paires (label de a, label de b, voxels) sur l'intersection des supports, les plus grosses d'abord.
+        b = l'ancre par défaut."""
+        b = b or self.ref
+        n = self.n_voxels
+        m_a = self._support_rows(a) if a != self.ref else np.ones(n, bool)
+        m_b = self._support_rows(b) if b != self.ref else np.ones(n, bool)
+        va = np.zeros(n, np.int64)
+        vb = np.zeros(n, np.int64)
+        va[m_a] = self.values(a)
+        vb[m_b] = self.values(b)
+        both = m_a & m_b
+        A, B = self.atlas(self._atlas_of(a)), self.atlas(self._atlas_of(b))
+        k = max(B.by_index) + 1
+        pairs, counts = np.unique(va[both] * k + vb[both], return_counts=True)
+        out = [(A.by_index[int(p // k)].name, B.by_index[int(p % k)].name, int(c)) for p, c in zip(pairs, counts)]
         return sorted(out, key=lambda x: -x[2])
 
-    def concordance(self, domain, layer, ref=None, top=10):
-        """Part des voxels (subdivisés par la couche) où la structure du label de la couche et celle du label de la
-        référence sont l'une sous l'autre (ou la même) ; les paires incompatibles les plus grosses."""
+    def _atlas_of(self, layer):
+        return self.ref if layer == self.ref else self.layers[layer].atlas
+
+    def concordance(self, layer, ref=None, top=10):
+        """Part des voxels du support où la structure du label de la couche et celle du label de la référence sont
+        l'une sous l'autre (ou la même) ; les paires incompatibles les plus grosses."""
         ref = ref or self.ref
         desc = {}
 
@@ -265,14 +305,11 @@ class LayeredLabels:
                 desc[y] = set(self.onto.descendants(y))
             return x in desc[y]
 
-        A = self.atlas(self.domains[domain].layers[layer].atlas)
-        R = self.atlas(self.domains[domain].layers[ref].atlas)
+        A, R = self.atlas(self._atlas_of(layer)), self.atlas(self._atlas_of(ref))
         ok, n, bad = 0, 0, []
-        for la, lr, c in self.crosstab(domain, layer, ref):
-            if la == "-":
-                continue
+        for la, lr, c in self.crosstab(layer, ref):
             n += c
-            sa, sr = A.by_name[la].structure, (R.by_name[lr].structure if lr != "-" else "")
+            sa, sr = A.by_name[la].structure, R.by_name[lr].structure
             if sa and sr and (under(sa, sr) or under(sr, sa)):
                 ok += c
             else:
@@ -280,81 +317,50 @@ class LayeredLabels:
         return {"compatible": ok / max(n, 1), "n_voxels": n, "incompatible_pairs": bad[:top]}
 
     # ---- transformations spatiales
-    def _offsets(self):
-        off, o = {}, 0
-        for name, d in self.domains.items():
-            off[name] = o
-            o += d.n_voxels
-        return off, o
-
     def row_index(self):
-        """Volume int32 : 0 hors domaine, sinon 1 + numéro de ligne global (domaines mis bout à bout)."""
-        off, total = self._offsets()
-        if total >= 2 ** 31 - 1:
-            raise OverflowError(total)
-        rows = np.zeros(self.socle.shape, dtype=np.int32)
-        for name in self.domains:
-            idx = self.domain_index(name)
-            rows.ravel()[idx] = np.arange(off[name] + 1, off[name] + 1 + len(idx), dtype=np.int32)
+        """Volume int32 : 0 hors tête, sinon 1 + numéro de ligne (voxels non nuls de l'ancre, ordre C)."""
+        if self.n_voxels >= 2 ** 31 - 1:
+            raise OverflowError(self.n_voxels)
+        rows = np.zeros(self.anchor.shape, dtype=np.int32)
+        rows[self.anchor != 0] = np.arange(1, self.n_voxels + 1, dtype=np.int32)
         return rows
 
-    def tissue_rows(self):
-        """Socle « déplié » dans l'ordre des lignes : lut[1 + ligne] = numéro du tissu, lut[0] = 0."""
-        names = list(self.domains)
-        return np.repeat(np.array([0] + [self.domains[n].number for n in names], dtype=np.int16),
-                         [1] + [self.domains[n].n_voxels for n in names])
+    def anchor_from_rows(self, rows):
+        """L'ancre sur la grille du volume des lignes."""
+        lut = np.zeros(self.n_voxels + 1, self.anchor.dtype)
+        lut[1:] = self.ref_rows()
+        return lut[_as_rows(rows)]
 
     def socle_from_rows(self, rows):
         """Le tissu de chaque voxel se lit dans son numéro de ligne."""
-        return self.tissue_rows()[_as_rows(rows)]
+        lut = np.zeros(self.n_voxels + 1, np.int16)
+        lut[1:] = self._tissue_lut[self.ref_rows()]
+        return lut[_as_rows(rows)]
 
-    def version_rows(self, choice: dict[str, str] | None = None):
-        """Une version « dépliée » dans l'ordre des lignes : lut[1 + ligne] = label (numérotation de
-        combined_atlas), lut[0] = 0. lut[rows] = la version assemblée sur la grille du volume des lignes.
-        Rend (lut, Atlas combiné)."""
-        choice = choice or {}
-        atlas, remaps = self.combined_atlas()
-        off, total = self._offsets()
-        lut = np.zeros(total + 1, dtype=np.int16 if max(atlas.by_index) < 2 ** 15 else np.int32)
-        for dom, d in self.domains.items():
-            if not d.n_voxels:
-                continue
-            lay = choice.get(dom, self.ref)
-            L = d.layers[lay]
-            v = remaps[(dom, lay)][L.values]
-            if L.partial:
-                v = np.where(L.values != 0, v, d.layers[self.ref].values)
-            lut[1 + off[dom]:1 + off[dom] + d.n_voxels] = v
-        return lut, atlas
-
-    def gather(self, rows, choice: dict[str, str] | None = None):
-        """Version assemblée après transformation du volume des lignes : un seul accès indexé par voxel
-        (~2 s pour une tête entière à 0,25 mm). Rend (volume, Atlas combiné), comme assemble()."""
-        lut, atlas = self.version_rows(choice)
+    def gather(self, rows, layers=()):
+        """Version (ancre + couches) après transformation du volume des lignes : un seul accès indexé par voxel.
+        Rend (volume, Atlas combiné), comme assemble()."""
+        lut, atlas = self.version_rows(layers)
         return lut[_as_rows(rows)], atlas
 
     def regather(self, rows, affine=None):
-        """Nouveau LayeredLabels complet (socle + toutes les couches) après une transformation du volume des
-        lignes (plus proche voisin). Pour n'obtenir qu'une ou quelques versions, gather() est bien plus léger.
-        report[domaine]["rows_lost"] = lignes de la table qui ne sont plus vues par aucun voxel."""
+        """Nouveau LayeredLabels complet (ancre + toutes les couches) après transformation du volume des lignes
+        (plus proche voisin). Pour n'obtenir qu'une ou quelques versions, gather() est plus léger.
+        report["rows_lost"] = voxels de l'ancre qui ne sont plus vus par aucun voxel."""
         rows = _as_rows(rows)
-        off, total = self._offsets()
-        new = LayeredLabels(self.socle_from_rows(rows), self.affine if affine is None else affine, self.view,
+        new = LayeredLabels(self.anchor_from_rows(rows), self.affine if affine is None else affine, self.view,
                             self.ref, self.onto)
         new._atlases = self._atlases
-        seen = np.zeros(total + 1, dtype=bool)
+        seen = np.zeros(self.n_voxels + 1, dtype=bool)
         seen[rows] = True
-        flat = rows.ravel()
-        report = {}
-        for name, d in self.domains.items():
-            r = flat[new.domain_index(name)]
-            r -= 1 + off[name]
-            report[name] = {"n_voxels": len(r),
-                            "rows_lost": int(d.n_voxels - seen[1 + off[name]:1 + off[name] + d.n_voxels].sum())}
-            for L in d.layers.values():
-                new.domains[name].layers[L.name] = Layer(L.name, L.atlas, L.values[r], L.partial,
-                                                         dict(L.provenance))
-        new.report = report
+        for name, L in self.layers.items():
+            m = self._support_rows(name)
+            pos = np.cumsum(m, dtype=np.int32)  # ligne -> 1 + position dans le support
+            pos -= 1
+            r = rows[new.support_mask(L.support)]  # ordre C du nouveau support
+            r -= 1
+            new.layers[name] = Layer(name, L.atlas, list(L.support), L.values[pos[r]], dict(L.provenance))
+        new.report = {"n_voxels": new.n_voxels, "rows_lost": int(self.n_voxels - seen[1:].sum())}
         return new
 
     def warp(self, fn, affine=None):
@@ -390,18 +396,16 @@ class LayeredLabels:
         rows = self.channels_to_rows(subject[rows_key].data.cpu().numpy())
         return self.regather(rows, np.asarray(subject[rows_key].affine))
 
-    def version_from_tio(self, subject, choice: dict[str, str] | None = None, rows_key="layer_rows"):
-        """Une version assemblée après transformation (voir gather) : (volume, Atlas combiné)."""
-        return self.gather(self.channels_to_rows(subject[rows_key].data.cpu().numpy()), choice)
+    def version_from_tio(self, subject, layers=(), rows_key="layer_rows"):
+        """Une version après transformation (voir gather) : (volume, Atlas combiné)."""
+        return self.gather(self.channels_to_rows(subject[rows_key].data.cpu().numpy()), layers)
 
     # ---- disque : tables
     def _manifest(self):
         return {"format": FORMAT, "view": self.view.name, "ref": self.ref,
-                "socle": {"file": "socle.nii.gz", "shape": list(self.socle.shape)},
-                "domains": {n: {"tissue_index": d.number, "n_voxels": d.n_voxels,
-                                "layers": {l.name: {"atlas": l.atlas, "partial": l.partial,
-                                                    "provenance": l.provenance} for l in d.layers.values()}}
-                            for n, d in self.domains.items()}}
+                "anchor": {"file": "anchor.nii.gz", "shape": list(self.anchor.shape), "n_voxels": self.n_voxels},
+                "layers": {l.name: {"atlas": l.atlas, "support": l.support, "n_voxels": len(l.values),
+                                    "provenance": l.provenance} for l in self.layers.values()}}
 
     def _save_nii(self, vol, path, atlas):
         import nibabel as nib
@@ -416,13 +420,11 @@ class LayeredLabels:
         write_atlas(atlas, stem + ".tsv", present)
 
     def save(self, folder):
-        """socle.nii.gz (tissus) + <domaine>.npz (une colonne par couche) + manifest.json."""
+        """anchor.nii.gz + layers.npz (une entrée par couche) + manifest.json."""
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
-        self._save_nii(self.socle, folder / "socle.nii.gz", self.tissue)
-        for name, d in self.domains.items():
-            if d.layers and d.n_voxels:
-                np.savez_compressed(folder / f"{name}.npz", **{l.name: l.values for l in d.layers.values()})
+        self._save_nii(self.anchor, folder / "anchor.nii.gz", self.atlas(self.ref))
+        np.savez_compressed(folder / "layers.npz", **{l.name: l.values for l in self.layers.values()})
         (folder / "manifest.json").write_text(json.dumps(self._manifest(), indent=1, ensure_ascii=False))
 
     @classmethod
@@ -431,70 +433,60 @@ class LayeredLabels:
         folder = Path(folder)
         man = json.loads((folder / "manifest.json").read_text())
         assert man["format"] == FORMAT, man["format"]
-        img = nib.load(folder / man["socle"]["file"])
-        self = cls(np.asarray(img.dataobj).astype(np.int16), img.affine, man["view"], man["ref"], ontology)
-        for name, x in man["domains"].items():
-            if self.domains[name].n_voxels != x["n_voxels"]:
-                raise ValueError(f"domaine {name} : {self.domains[name].n_voxels} voxels, {x['n_voxels']} attendus")
-            if not x["n_voxels"]:  # domaine vide (lésions absentes...) : pas de fichier
-                for lname, meta in x["layers"].items():
-                    self.domains[name].layers[lname] = Layer(lname, meta["atlas"], np.zeros(0, np.int16),
-                                                             meta["partial"], meta["provenance"])
-            elif x["layers"]:
-                with np.load(folder / f"{name}.npz") as z:
-                    for lname, meta in x["layers"].items():
-                        self.domains[name].layers[lname] = Layer(lname, meta["atlas"], z[lname], meta["partial"],
-                                                                 meta["provenance"])
+        img = nib.load(folder / man["anchor"]["file"])
+        self = cls(np.asarray(img.dataobj, dtype=np.int16), img.affine, man["view"], man["ref"], ontology)
+        with np.load(folder / "layers.npz") as z:
+            for name, meta in man["layers"].items():
+                v = z[name]
+                if len(v) != meta["n_voxels"] or len(v) != int(self._support_rows_of(meta["support"]).sum()):
+                    raise ValueError(f"couche {name} : {len(v)} valeurs, support de taille différente")
+                self.layers[name] = Layer(name, meta["atlas"], meta["support"], v, meta["provenance"])
         return self
 
+    def _support_rows_of(self, support):
+        return self.support_labels(support)[self.ref_rows()]
+
     # ---- disque : 100 % NIfTI (visualisation, échange)
-    def to_nifti(self, folder, versions: dict[str, dict[str, str]] | None = None):
-        """socle.nii.gz (tissus) ; versions/<ref>.nii.gz (carte détaillée de référence) et versions/<nom>.nii.gz
-        (volumes assemblés, numérotation commune) ; layers/<domaine>__<couche>.nii.gz pour chaque couche autre que
-        la référence (0 hors domaine ou non subdivisé, numérotation de son atlas). À côté de chaque volume, une LUT
-        FreeSurfer (.lut.txt) et une table (.tsv), limitées aux labels présents ; manifest.json."""
+    def to_nifti(self, folder, versions: dict[str, list[str]] | None = None):
+        """tissue.nii.gz (vue tissu) ; versions/<ref>.nii.gz (l'ancre) et versions/<nom>.nii.gz (ancre + couches,
+        numérotation commune) ; layers/<couche>.nii.gz (numérotation de son atlas, 0 hors support). À côté de
+        chaque volume, une LUT FreeSurfer (.lut.txt) et une table (.tsv), limitées aux labels présents ;
+        manifest.json."""
         folder = Path(folder)
         (folder / "layers").mkdir(parents=True, exist_ok=True)
         (folder / "versions").mkdir(exist_ok=True)
         man = self._manifest()
         man["format"] += "+nifti"
-        self._save_nii(self.socle, folder / "socle.nii.gz", self.tissue)
-        versions = {self.ref: {}, **(versions or {})}
+        man["anchor"]["file"] = f"versions/{self.ref}.nii.gz"
+        self._save_nii(self.socle, folder / "tissue.nii.gz", self.tissue)
+        self._save_nii(self.anchor, folder / man["anchor"]["file"], self.atlas(self.ref))
         man["versions"] = {}
-        for vname, choice in versions.items():
-            vol, atlas = self.assemble(choice)
+        for vname, layers in (versions or {}).items():
+            vol, atlas = self.assemble(layers)
             self._save_nii(vol, folder / f"versions/{vname}.nii.gz", atlas)
-            man["versions"][vname] = {"file": f"versions/{vname}.nii.gz", "choice": choice}
-        for name, d in self.domains.items():
-            for lay, L in d.layers.items():
-                if lay == self.ref or not d.n_voxels:
-                    man["domains"][name]["layers"][lay]["file"] = f"versions/{self.ref}.nii.gz"
-                    continue
-                f = f"layers/{name}__{lay}.nii.gz"
-                self._save_nii(self.layer_volume(name, lay), folder / f, self.atlas(L.atlas))
-                man["domains"][name]["layers"][lay]["file"] = f
+            man["versions"][vname] = {"file": f"versions/{vname}.nii.gz", "layers": list(layers)}
+        for lay, L in self.layers.items():
+            f = f"layers/{lay}.nii.gz"
+            self._save_nii(self.layer_volume(lay), folder / f, self.atlas(L.atlas))
+            man["layers"][lay]["file"] = f
         (folder / "manifest.json").write_text(json.dumps(man, indent=1, ensure_ascii=False))
 
     @classmethod
     def from_nifti(cls, folder, ontology=None):
-        """Relit un dossier écrit par to_nifti (socle + référence + une couche par fichier)."""
+        """Relit un dossier écrit par to_nifti (ancre + une couche par fichier, supports du manifeste)."""
         import nibabel as nib
         folder = Path(folder)
         man = json.loads((folder / "manifest.json").read_text())
-        img = nib.load(folder / man["socle"]["file"])
-        self = cls(np.asarray(img.dataobj).astype(np.int16), img.affine, man["view"], man["ref"], ontology)
-        full = np.ascontiguousarray(np.asarray(nib.load(folder / f"versions/{self.ref}.nii.gz").dataobj)).ravel()
-        for name, x in man["domains"].items():
-            for lay, meta in x["layers"].items():
-                if lay == self.ref:
-                    data = full[self.domain_index(name)]
-                else:
-                    data = np.asarray(nib.load(folder / meta["file"]).dataobj)
-                self.add_layer(name, lay, data, meta["atlas"], meta["provenance"], meta["partial"])
+        img = nib.load(folder / man["anchor"]["file"])
+        self = cls(np.asarray(img.dataobj, dtype=np.int16), img.affine, man["view"], man["ref"], ontology)
+        for lay, meta in man["layers"].items():
+            self.add_layer(lay, np.asarray(nib.load(folder / meta["file"]).dataobj), meta["atlas"], meta["support"],
+                           meta["provenance"])
         return self
 
     def summary(self):
-        return [{"domain": n, "n_voxels": d.n_voxels, "layers": ";".join(d.layers)} for n, d in self.domains.items()]
+        return [{"layer": n, "atlas": L.atlas, "support": "+".join(L.support), "n_voxels": len(L.values)}
+                for n, L in self.layers.items()]
 
 
 # --------------------------------------------------------------------------- tables pour les visualiseurs
