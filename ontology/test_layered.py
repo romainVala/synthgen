@@ -95,6 +95,11 @@ def test_layer_checks(ll, full):
         ll.add_layer("x", np.where(ll.support_mask(["GM"]), 9999, 0), "FS_DKT", "GM")
     with pytest.raises(ValueError, match="autre tissu"):  # putamen dans le thalamus
         ll.add_layer("x", np.where(ll.support_mask(["Thal"]), ASEG_PUT, 0), "aseg", "Thal")
+    # support de plusieurs tissus : un label de SB peut couvrir le thalamus (l'ancre décide du tissu)…
+    ll.add_layer("x", np.where(ll.support_mask(["WM", "Thal"]), ASEG_RWM, 0), "aseg", ["WM", "Thal"])
+    del ll.layers["x"]
+    with pytest.raises(ValueError, match="autre tissu"):  # … mais pas un label d'un tissu hors du support
+        ll.add_layer("x", np.where(ll.support_mask(["WM", "Thal"]), ASEG_PUT, 0), "aseg", ["WM", "Thal"])
     with pytest.raises(ValueError, match="ni un tissu"):
         ll.add_layer("x", dkt_from(full), "FS_DKT", "cortex")
     with pytest.raises(ValueError, match="réservé"):

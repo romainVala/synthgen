@@ -3,7 +3,10 @@
 - FS_DKT : cortex DKT de FastSurfer (aparc.DKTatlas+aseg, 1000-2999) + hippocampe et amygdale aseg ;
 - CerebNet : lobules du cervelet (601-632) ;
 - HypVINN : hypothalamus (961-984, seulement les labels qui touchent le tissu HypoThal) ;
-- SIAM_GM_Allen : région GM_allen de SIAM (132 labels, mêmes noms que l'atlas Allen : on reprend ses structures).
+- SIAM_GM_Allen : région GM_allen de SIAM (132 labels, mêmes noms que l'atlas Allen : on reprend ses structures) ;
+- FS_WM (01/01/2027) : SB FastSurfer détaillée = wmparc (wm-lh/rh-<DKT> 3xxx/4xxx, non segmentée 5001/5002) + SB du
+  cervelet, tronc, VentralDC, chiasma, corps calleux d'aseg + moelle (Spinal-Cord) et nerfs optiques (N.opticus de
+  HypVINN), labels fixés sur WM_head et nerve_II_optic de l'AssN que FastSurfer ne voit pas.
 
 Le côté et la relation suivent atlas_<atlas>.tsv (voir README). « part » quand le label n'est qu'une partie du
 nœud (lobule CerebNet d'un seul hémisphère, gyrus DKT découpé autrement que l'arbre Allen).
@@ -70,6 +73,22 @@ HYPVINN = {
 }
 
 
+FS_WM_ASEG = {
+    7: ("HWM", "L", "part", "SB du cervelet (pas de nœud propre : SB du rhombencéphale)"),
+    46: ("HWM", "R", "part", "SB du cervelet (pas de nœud propre : SB du rhombencéphale)"),
+    16: ("BrStem", "M", "=", ""),
+    28: ("Die", "L", "part", "diencéphale ventral FreeSurfer : hypothalamus, sous-thalamus, SN, pédoncule… ; "
+                             "ici seulement sur le support WM + tronc"),
+    60: ("Die", "R", "part", "diencéphale ventral FreeSurfer : hypothalamus, sous-thalamus, SN, pédoncule… ; "
+                             "ici seulement sur le support WM + tronc"),
+    85: ("ox", "M", "=", ""),
+    126: ("Head", "M", "part", "moelle épinière = WM_head de l'AssN (pas de nœud moelle dans l'arbre)"),
+    251: ("cc", "M", "part", "splénium"), 252: ("cc", "M", "part", ""), 253: ("cc", "M", "part", ""),
+    254: ("cc", "M", "part", ""), 255: ("cc", "M", "part", "genou"),
+    961: ("on", "R", "=", "N.opticus de HypVINN"), 962: ("on", "L", "=", "N.opticus de HypVINN"),
+}
+
+
 def read_tsv(path):
     with open(path, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f, delimiter="\t"))
@@ -133,6 +152,22 @@ def main():
             s, rel, note = HYPVINN[m.group(2)]
             rows.append(row(i, lut[i], s, m.group(1) or "M", rel, note))
     write(a.out / "atlas_HypVINN.tsv", rows)
+
+    rows = [bg]
+    for i, (s, side, rel, note) in sorted(FS_WM_ASEG.items()):
+        if i == 961:  # wmparc (3xxx/4xxx, 5001/5002) avant les nerfs optiques, dans l'ordre des index
+            for j in range(3000, 5003):
+                m = re.fullmatch(r"wm-([lr])h-(\w+)", lut.get(j, ""))
+                if m and m.group(2) in DKT:
+                    g = DKT[m.group(2)][0]
+                    rows.append(row(j, lut[j], "FWM", m.group(1).upper(), "part",
+                                    f"SB à moins de 5 mm du cortex {m.group(2)} (gyrus {g})"))
+                elif j in (5001, 5002):
+                    rows.append(row(j, lut[j], "FWM", "L" if j == 5001 else "R", "part",
+                                    "SB à plus de 5 mm du cortex"))
+        rows.append(row(i, lut[i], s, side, rel, note))
+    assert len(rows) == 1 + len(FS_WM_ASEG) + 2 * len(DKT) + 2, len(rows)
+    write(a.out / "atlas_FS_WM.tsv", rows)
 
     allen = {r["name"]: r for r in read_tsv(a.out / "atlas_Allen.tsv")}
     rows = [bg]

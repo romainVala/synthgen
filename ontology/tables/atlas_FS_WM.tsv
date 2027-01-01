@@ -1,0 +1,80 @@
+index	name	structure	side	relation	note
+0	background		M	none	
+7	Left-Cerebellum-White-Matter	HWM	L	part	SB du cervelet (pas de nœud propre : SB du rhombencéphale)
+16	Brain-Stem	BrStem	M	=	
+28	Left-VentralDC	Die	L	part	diencéphale ventral FreeSurfer : hypothalamus, sous-thalamus, SN, pédoncule… ; ici seulement sur le support WM + tronc
+46	Right-Cerebellum-White-Matter	HWM	R	part	SB du cervelet (pas de nœud propre : SB du rhombencéphale)
+60	Right-VentralDC	Die	R	part	diencéphale ventral FreeSurfer : hypothalamus, sous-thalamus, SN, pédoncule… ; ici seulement sur le support WM + tronc
+85	Optic-Chiasm	ox	M	=	
+126	Spinal-Cord	Head	M	part	moelle épinière = WM_head de l'AssN (pas de nœud moelle dans l'arbre)
+251	CC_Posterior	cc	M	part	splénium
+252	CC_Mid_Posterior	cc	M	part	
+253	CC_Central	cc	M	part	
+254	CC_Mid_Anterior	cc	M	part	
+255	CC_Anterior	cc	M	part	genou
+3002	wm-lh-caudalanteriorcingulate	FWM	L	part	SB à moins de 5 mm du cortex caudalanteriorcingulate (gyrus CgGr)
+3003	wm-lh-caudalmiddlefrontal	FWM	L	part	SB à moins de 5 mm du cortex caudalmiddlefrontal (gyrus MFG)
+3005	wm-lh-cuneus	FWM	L	part	SB à moins de 5 mm du cortex cuneus (gyrus Cun)
+3006	wm-lh-entorhinal	FWM	L	part	SB à moins de 5 mm du cortex entorhinal (gyrus APH)
+3007	wm-lh-fusiform	FWM	L	part	SB à moins de 5 mm du cortex fusiform (gyrus FuG)
+3008	wm-lh-inferiorparietal	FWM	L	part	SB à moins de 5 mm du cortex inferiorparietal (gyrus IPL)
+3009	wm-lh-inferiortemporal	FWM	L	part	SB à moins de 5 mm du cortex inferiortemporal (gyrus ITG)
+3010	wm-lh-isthmuscingulate	FWM	L	part	SB à moins de 5 mm du cortex isthmuscingulate (gyrus IsCPH)
+3011	wm-lh-lateraloccipital	FWM	L	part	SB à moins de 5 mm du cortex lateraloccipital (gyrus OccL)
+3012	wm-lh-lateralorbitofrontal	FWM	L	part	SB à moins de 5 mm du cortex lateralorbitofrontal (gyrus FroL)
+3013	wm-lh-lingual	FWM	L	part	SB à moins de 5 mm du cortex lingual (gyrus LiG)
+3014	wm-lh-medialorbitofrontal	FWM	L	part	SB à moins de 5 mm du cortex medialorbitofrontal (gyrus FroL)
+3015	wm-lh-middletemporal	FWM	L	part	SB à moins de 5 mm du cortex middletemporal (gyrus MTG)
+3016	wm-lh-parahippocampal	FWM	L	part	SB à moins de 5 mm du cortex parahippocampal (gyrus PHG)
+3017	wm-lh-paracentral	FWM	L	part	SB à moins de 5 mm du cortex paracentral (gyrus PCL)
+3018	wm-lh-parsopercularis	FWM	L	part	SB à moins de 5 mm du cortex parsopercularis (gyrus IFG)
+3019	wm-lh-parsorbitalis	FWM	L	part	SB à moins de 5 mm du cortex parsorbitalis (gyrus IFG)
+3020	wm-lh-parstriangularis	FWM	L	part	SB à moins de 5 mm du cortex parstriangularis (gyrus IFG)
+3021	wm-lh-pericalcarine	FWM	L	part	SB à moins de 5 mm du cortex pericalcarine (gyrus OccL)
+3022	wm-lh-postcentral	FWM	L	part	SB à moins de 5 mm du cortex postcentral (gyrus PoCG)
+3023	wm-lh-posteriorcingulate	FWM	L	part	SB à moins de 5 mm du cortex posteriorcingulate (gyrus CgGc)
+3024	wm-lh-precentral	FWM	L	part	SB à moins de 5 mm du cortex precentral (gyrus PrCG)
+3025	wm-lh-precuneus	FWM	L	part	SB à moins de 5 mm du cortex precuneus (gyrus PrCun)
+3026	wm-lh-rostralanteriorcingulate	FWM	L	part	SB à moins de 5 mm du cortex rostralanteriorcingulate (gyrus CgGr)
+3027	wm-lh-rostralmiddlefrontal	FWM	L	part	SB à moins de 5 mm du cortex rostralmiddlefrontal (gyrus MFG)
+3028	wm-lh-superiorfrontal	FWM	L	part	SB à moins de 5 mm du cortex superiorfrontal (gyrus SFG)
+3029	wm-lh-superiorparietal	FWM	L	part	SB à moins de 5 mm du cortex superiorparietal (gyrus SPL)
+3030	wm-lh-superiortemporal	FWM	L	part	SB à moins de 5 mm du cortex superiortemporal (gyrus STG)
+3031	wm-lh-supramarginal	FWM	L	part	SB à moins de 5 mm du cortex supramarginal (gyrus IPL)
+3034	wm-lh-transversetemporal	FWM	L	part	SB à moins de 5 mm du cortex transversetemporal (gyrus TTG)
+3035	wm-lh-insula	FWM	L	part	SB à moins de 5 mm du cortex insula (gyrus InL)
+4002	wm-rh-caudalanteriorcingulate	FWM	R	part	SB à moins de 5 mm du cortex caudalanteriorcingulate (gyrus CgGr)
+4003	wm-rh-caudalmiddlefrontal	FWM	R	part	SB à moins de 5 mm du cortex caudalmiddlefrontal (gyrus MFG)
+4005	wm-rh-cuneus	FWM	R	part	SB à moins de 5 mm du cortex cuneus (gyrus Cun)
+4006	wm-rh-entorhinal	FWM	R	part	SB à moins de 5 mm du cortex entorhinal (gyrus APH)
+4007	wm-rh-fusiform	FWM	R	part	SB à moins de 5 mm du cortex fusiform (gyrus FuG)
+4008	wm-rh-inferiorparietal	FWM	R	part	SB à moins de 5 mm du cortex inferiorparietal (gyrus IPL)
+4009	wm-rh-inferiortemporal	FWM	R	part	SB à moins de 5 mm du cortex inferiortemporal (gyrus ITG)
+4010	wm-rh-isthmuscingulate	FWM	R	part	SB à moins de 5 mm du cortex isthmuscingulate (gyrus IsCPH)
+4011	wm-rh-lateraloccipital	FWM	R	part	SB à moins de 5 mm du cortex lateraloccipital (gyrus OccL)
+4012	wm-rh-lateralorbitofrontal	FWM	R	part	SB à moins de 5 mm du cortex lateralorbitofrontal (gyrus FroL)
+4013	wm-rh-lingual	FWM	R	part	SB à moins de 5 mm du cortex lingual (gyrus LiG)
+4014	wm-rh-medialorbitofrontal	FWM	R	part	SB à moins de 5 mm du cortex medialorbitofrontal (gyrus FroL)
+4015	wm-rh-middletemporal	FWM	R	part	SB à moins de 5 mm du cortex middletemporal (gyrus MTG)
+4016	wm-rh-parahippocampal	FWM	R	part	SB à moins de 5 mm du cortex parahippocampal (gyrus PHG)
+4017	wm-rh-paracentral	FWM	R	part	SB à moins de 5 mm du cortex paracentral (gyrus PCL)
+4018	wm-rh-parsopercularis	FWM	R	part	SB à moins de 5 mm du cortex parsopercularis (gyrus IFG)
+4019	wm-rh-parsorbitalis	FWM	R	part	SB à moins de 5 mm du cortex parsorbitalis (gyrus IFG)
+4020	wm-rh-parstriangularis	FWM	R	part	SB à moins de 5 mm du cortex parstriangularis (gyrus IFG)
+4021	wm-rh-pericalcarine	FWM	R	part	SB à moins de 5 mm du cortex pericalcarine (gyrus OccL)
+4022	wm-rh-postcentral	FWM	R	part	SB à moins de 5 mm du cortex postcentral (gyrus PoCG)
+4023	wm-rh-posteriorcingulate	FWM	R	part	SB à moins de 5 mm du cortex posteriorcingulate (gyrus CgGc)
+4024	wm-rh-precentral	FWM	R	part	SB à moins de 5 mm du cortex precentral (gyrus PrCG)
+4025	wm-rh-precuneus	FWM	R	part	SB à moins de 5 mm du cortex precuneus (gyrus PrCun)
+4026	wm-rh-rostralanteriorcingulate	FWM	R	part	SB à moins de 5 mm du cortex rostralanteriorcingulate (gyrus CgGr)
+4027	wm-rh-rostralmiddlefrontal	FWM	R	part	SB à moins de 5 mm du cortex rostralmiddlefrontal (gyrus MFG)
+4028	wm-rh-superiorfrontal	FWM	R	part	SB à moins de 5 mm du cortex superiorfrontal (gyrus SFG)
+4029	wm-rh-superiorparietal	FWM	R	part	SB à moins de 5 mm du cortex superiorparietal (gyrus SPL)
+4030	wm-rh-superiortemporal	FWM	R	part	SB à moins de 5 mm du cortex superiortemporal (gyrus STG)
+4031	wm-rh-supramarginal	FWM	R	part	SB à moins de 5 mm du cortex supramarginal (gyrus IPL)
+4034	wm-rh-transversetemporal	FWM	R	part	SB à moins de 5 mm du cortex transversetemporal (gyrus TTG)
+4035	wm-rh-insula	FWM	R	part	SB à moins de 5 mm du cortex insula (gyrus InL)
+5001	Left-UnsegmentedWhiteMatter	FWM	L	part	SB à plus de 5 mm du cortex
+5002	Right-UnsegmentedWhiteMatter	FWM	R	part	SB à plus de 5 mm du cortex
+961	R-N.opticus	on	R	=	N.opticus de HypVINN
+962	L-N.opticus	on	L	=	N.opticus de HypVINN

@@ -174,7 +174,7 @@ class LayeredLabels:
     # ---- couches
     def add_layer(self, name, data, atlas: str, support, provenance=None):
         """data : volume 3D sur la grille de l'ancre (rien hors du support) ou vecteur (voxels du support, ordre C).
-        La couche doit étiqueter chaque voxel de son support ; un label de tissu connu doit être du tissu du voxel."""
+        La couche doit étiqueter chaque voxel de son support ; un label de tissu connu doit être d'un tissu du support."""
         if name == self.ref:
             raise ValueError(f"{name} : nom réservé à l'ancre")
         support = [support] if isinstance(support, str) else list(support)
@@ -199,15 +199,18 @@ class LayeredLabels:
             raise ValueError(f"couche {name} : valeurs absentes de l'atlas {atlas} : {unknown[:10]}")
         if counts[0]:
             raise ValueError(f"couche {name} : {int(counts[0])} voxels du support {support} sans label")
-        # tissu : celui du label (si connu) = celui du voxel
+        # tissu : celui du label (si connu) doit être un tissu du support. Sur un support d'un seul tissu, c'est celui
+        # du voxel ; sur plusieurs (WM + tronc), un label peut déborder sur l'autre tissu : l'ancre décide du tissu.
         tl = label_tissue(a, self.view, prefer=(self.ref,))
         lab_t = np.full(max(a.by_index) + 1, -1, np.int16)
         for i, c in tl.items():
             if c is not None and i != 0:
                 lab_t[i] = self.tissue.by_name[c].index
         vox_t = self._tissue_lut[self.anchor[mask]]
+        ok_t = np.zeros(max(len(self.tissue.by_index), int(vox_t.max(initial=0)) + 1, int(lab_t.max(initial=0)) + 1), bool)
+        ok_t[np.unique(vox_t)] = True
         lt = lab_t[values]
-        bad = (lt >= 0) & (lt != vox_t)
+        bad = (lt >= 0) & ~ok_t[np.maximum(lt, 0)]
         if bad.any():
             pairs, c = np.unique(values[bad].astype(np.int64) * 1000 + vox_t[bad], return_counts=True)
             ex = {f"{a.by_index[int(p // 1000)].name} dans {self.tissue.by_index[int(p % 1000)].name}": int(n)
